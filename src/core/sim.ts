@@ -1,0 +1,286 @@
+// A single nondeterministic simulation engine for every machine type.
+// A run keeps a frontier of configurations and expands all of them at once per
+// step, the way JFLAP's "step" button works, but also remembers parent links so
+// the UI can show the exact path that led to acceptance (or the deepest dead end).
+
+import { BLANK, type Machine, type State, type Transition } from "./types";
+
+export type PdaAcceptance = "final" | "empty" | "both";
+
+export interface SimOptions {
+  pdaAcceptance?: PdaAcceptance;
+  initialStack?: string;
+  /** Upper bound on configurations created before we give up (infinite loops). */
+  maxConfigs?: number;
+  maxStack?: number;
+}
+
+export interface Config {
+  id: number;
+  state: string;
+  /** Input position (FA / PDA / Mealy / Moore). */
+  pos: number;
+  /** PDA stack, top = index 0. */
+  stack: string;
+  /** TM tape and head. */
+  tape: string[];
+  head: number;
+  /** Transducer output so far. */
+  output: string;
+  parent: Config | null;
+  via: Transition | null;
+  depth: number;
+  status: "active" | "accepted" | "rejected";
+}
+
+export type Verdict = "accept" | "reject" | "running" | "limit";
+
+let nextId = 1;
+
+export class Run {
+  readonly m: Machine;
+  readonly input: string;
+  readonly opts: Required<SimOptions>;
+  private byId: Map<string, State>;
+  private out: Map<string, Transition[]>;
+  frontier: Config[] = [];
+  accepted: Config[] = [];
+  rejected: Config[] = [];
+  steps = 0;
+  created = 0;
+  hitLimit = false;
+  /** A Turing machine revisited an identical configuration: it would run forever. */
+  looped = false;
+  private seen = new Set<string>();
+
+  constructor(m: Machine, input: string, opts: SimOptions = {}) {
+    this.m = m;
+    this.input = input;
+    this.opts = {
+      pdaAcceptance: opts.pdaAcceptance ?? "final",
+      initialStack: opts.initialStack ?? "Z",
+      maxConfigs: opts.maxConfigs ?? 20000,
+      maxStack: opts.maxStack ?? 200,
+    };
+    this.byId = new Map(m.states.map((s) => [s.id, s]));
+    this.out = new Map();
+    for (const t of m.transitions) {
+      if (!this.out.has(t.from)) this.out.set(t.from, []);
+      this.out.get(t.from)!.push(t);
+    }
+    const start = m.states.find((s) => s.initial);
+    if (!start) return;
+    const tape = m.type === "tm" ? (input.length ? [...input] : [BLANK]) : [];
+    const startOutput = m.type === "moore" ? start.output ?? "" : "";
+    this.add({
+      id: nextId++,
+      state: start.id,
+      pos: 0,
+      stack: m.type === "pda" ? this.opts.initialStack : "",
+      tape,
+      head: 0,
+      output: startOutput,
+      parent: null,
+      via: null,
+      depth: 0,
+      status: "active",
+    });
+  }
+
+  get verdict(): Verdict {
+    if (this.accepted.length) return "accept";
+    if (this.frontier.length === 0) return this.hitLimit || this.looped ? "limit" : "reject";
+    return "running";
+  }
+
+  get done() {
+    return this.verdict !== "running";
+  }
+
+  /** All configurations currently worth showing on the canvas. */
+  get live(): Config[] {
+    return [...this.frontier, ...this.accepted];
+  }
+
+  private key(c: Config): string {
+    switch (this.m.type) {
+      case "pda":
+        return `${c.state}|${c.pos}|${c.stack}`;
+      case "tm":
+        return `${c.state}|${c.head}|${c.tape.join("")}`;
+      default:
+        return `${c.state}|${c.pos}`;
+    }
+  }
+
+  private isAccepting(c: Config): boolean {
+    const s = this.byId.get(c.state);
+    const atEnd = c.pos === this.input.length;
+    switch (this.m.type) {
+      case "fa":
+        return atEnd && !!s?.final;
+      case "pda": {
+        const f = atEnd && !!s?.final;
+        const e = atEnd && c.stack.length === 0;
+        return this.opts.pdaAcceptance === "final" ? f : this.opts.pdaAcceptance === "empty" ? e : f || e;
+      }
+      case "tm":
+        return !!s?.final;
+      case "mealy":
+      case "moore":
+        return atEnd;
+    }
+  }
+
+  private add(c: Config) {
+    const k = this.key(c);
+    if (this.seen.has(k)) {
+      if (this.m.type === "tm") this.looped = true;
+      return;
+    }
+    this.seen.add(k);
+    this.created++;
+    if (this.isAccepting(c)) {
+      c.status = "accepted";
+      this.accepted.push(c);
+    } else this.frontier.push(c);
+  }
+
+  successors(c: Config): Config[] {
+    const res: Config[] = [];
+    const mk = (t: Transition, patch: Partial<Config>): Config => ({
+      ...c,
+      ...patch,
+      id: nextId++,
+      parent: c,
+      via: t,
+      depth: c.depth + 1,
+      status: "active",
+    });
+    for (const t of this.out.get(c.state) ?? []) {
+      switch (this.m.type) {
+        case "fa":
+        case "mealy":
+        case "moore": {
+          if (!this.input.startsWith(t.read, c.pos)) break;
+          if ((this.m.type !== "fa") && t.read === "") break; // transducers are ε-free
+          let output = c.output;
+          if (this.m.type === "mealy") output += t.output ?? "";
+          if (this.m.type === "moore") output += this.byId.get(t.to)?.output ?? "";
+          res.push(mk(t, { state: t.to, pos: c.pos + t.read.length, output }));
+          break;
+        }
+        case "pda": {
+          if (!this.input.startsWith(t.read, c.pos)) break;
+          const pop = t.pop ?? "";
+          if (!c.stack.startsWith(pop)) break;
+          const stack = (t.push ?? "") + c.stack.slice(pop.length);
+          if (stack.length > this.opts.maxStack) {
+            this.hitLimit = true;
+            break;
+          }
+          res.push(mk(t, { state: t.to, pos: c.pos + t.read.length, stack }));
+          break;
+        }
+        case "tm": {
+          const under = c.tape[c.head] ?? BLANK;
+          const want = t.read === "" ? BLANK : t.read;
+          if (under !== want) break;
+          const tape = [...c.tape];
+          tape[c.head] = t.write === "" || t.write === undefined ? BLANK : t.write;
+          let head = c.head + (t.move === "L" ? -1 : t.move === "S" ? 0 : 1);
+          if (head < 0) {
+            tape.unshift(BLANK);
+            head = 0;
+          }
+          if (head >= tape.length) tape.push(BLANK);
+          const norm = normalizeTape(tape, head);
+          res.push(mk(t, { state: t.to, tape: norm.tape, head: norm.head }));
+          break;
+        }
+      }
+    }
+    return res;
+  }
+
+  /** Expand every active configuration by one transition. */
+  step(): void {
+    if (this.done) return;
+    const old = this.frontier;
+    this.frontier = [];
+    this.steps++;
+    for (const c of old) {
+      const succ = this.successors(c);
+      if (succ.length === 0) {
+        c.status = "rejected";
+        this.rejected.push(c);
+        continue;
+      }
+      for (const s of succ) {
+        if (this.created >= this.opts.maxConfigs) {
+          this.hitLimit = true;
+          break;
+        }
+        this.add(s);
+      }
+    }
+    if (this.hitLimit && this.frontier.length && this.created >= this.opts.maxConfigs) {
+      // Give up: report "limit" instead of hanging the browser.
+      this.frontier = [];
+    }
+  }
+
+  runToEnd(maxSteps = 5000): Verdict {
+    while (!this.done && this.steps < maxSteps) this.step();
+    if (!this.done) {
+      this.hitLimit = true;
+      this.frontier = [];
+    }
+    return this.verdict;
+  }
+
+  /** The configuration whose path best explains the verdict. */
+  explanation(): Config | null {
+    if (this.accepted.length) return this.accepted[0];
+    // Deepest dead end: furthest input position, then longest path.
+    const all = [...this.rejected, ...this.frontier];
+    if (!all.length) return null;
+    return all.reduce((best, c) =>
+      c.pos > best.pos || (c.pos === best.pos && c.depth > best.depth) ? c : best,
+    );
+  }
+}
+
+/** Drop blank cells at both ends of the tape, never the one under the head. */
+function normalizeTape(tape: string[], head: number): { tape: string[]; head: number } {
+  let lo = 0;
+  while (lo < head && tape[lo] === BLANK) lo++;
+  let hi = tape.length - 1;
+  while (hi > head && tape[hi] === BLANK) hi--;
+  return { tape: tape.slice(lo, hi + 1), head: head - lo };
+}
+
+export function pathTo(c: Config | null): Config[] {
+  const path: Config[] = [];
+  for (let x = c; x; x = x.parent) path.unshift(x);
+  return path;
+}
+
+export interface QuickResult {
+  verdict: Verdict;
+  output?: string;
+  tape?: string;
+  steps: number;
+}
+
+export function quickRun(m: Machine, input: string, opts?: SimOptions): QuickResult {
+  const r = new Run(m, input, opts);
+  const verdict = r.runToEnd();
+  const best = r.explanation();
+  return {
+    verdict,
+    steps: best?.depth ?? 0,
+    output: m.type === "mealy" || m.type === "moore" ? best?.output : undefined,
+    tape: m.type === "tm" && best ? best.tape.join("").replace(new RegExp(`^${BLANK}+|${BLANK}+$`, "g"), "") : undefined,
+  };
+}

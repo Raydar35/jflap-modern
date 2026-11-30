@@ -1,0 +1,271 @@
+import type { Machine, MachineType, Move, Transition } from "../core/types";
+
+type S = [name: string, x: number, y: number, flags?: string]; // flags: "i" initial, "f" final
+type T = [from: string, to: string, read: string, a?: string, b?: string];
+
+function build(type: MachineType, states: S[], ts: T[], notes?: string, outputs?: Record<string, string>): Machine {
+  return {
+    type,
+    notes,
+    states: states.map(([name, x, y, f = ""]) => ({ id: name, name, x, y, initial: f.includes("i") || undefined, final: f.includes("f") || undefined, output: outputs?.[name] })),
+    transitions: ts.map(([from, to, read, a, b], i): Transition => {
+      const t: Transition = { id: `ex${i}`, from, to, read };
+      if (type === "pda") Object.assign(t, { pop: a ?? "", push: b ?? "" });
+      if (type === "tm") Object.assign(t, { write: a ?? "", move: (b ?? "R") as Move });
+      if (type === "mealy") Object.assign(t, { output: a ?? "" });
+      return t;
+    }),
+  };
+}
+
+export interface Example {
+  title: string;
+  topic: string;
+  blurb: string;
+  machine?: Machine;
+  grammar?: string;
+  regex?: string;
+}
+
+export const EXAMPLES: Example[] = [
+  {
+    title: "Binary multiples of 3",
+    topic: "DFA",
+    blurb: "Each state is the remainder so far. Try 110 (6) and 111 (7).",
+    machine: build(
+      "fa",
+      [
+        ["r0", 160, 240, "if"],
+        ["r1", 360, 240],
+        ["r2", 560, 240],
+      ],
+      [
+        ["r0", "r0", "0"],
+        ["r0", "r1", "1"],
+        ["r1", "r0", "1"],
+        ["r1", "r2", "0"],
+        ["r2", "r1", "0"],
+        ["r2", "r2", "1"],
+      ],
+    ),
+  },
+  {
+    title: "Ends in abb",
+    topic: "NFA",
+    blurb: "Guess where the final abb starts. Convert to a DFA to see the subset construction.",
+    machine: build(
+      "fa",
+      [
+        ["q0", 140, 240, "i"],
+        ["q1", 320, 240],
+        ["q2", 500, 240],
+        ["q3", 680, 240, "f"],
+      ],
+      [
+        ["q0", "q0", "a"],
+        ["q0", "q0", "b"],
+        ["q0", "q1", "a"],
+        ["q1", "q2", "b"],
+        ["q2", "q3", "b"],
+      ],
+    ),
+  },
+  {
+    title: "a*b* with ε",
+    topic: "ε-NFA",
+    blurb: "An ε-move lets the machine switch from reading a's to reading b's.",
+    machine: build(
+      "fa",
+      [
+        ["q0", 200, 240, "i"],
+        ["q1", 420, 240, "f"],
+      ],
+      [
+        ["q0", "q0", "a"],
+        ["q0", "q1", ""],
+        ["q1", "q1", "b"],
+      ],
+    ),
+  },
+  {
+    title: "Not minimal",
+    topic: "DFA minimization",
+    blurb: "Strings with an odd number of a's, with redundant states. Minimize it to get 2 states.",
+    machine: build(
+      "fa",
+      [
+        ["A", 140, 160, "i"],
+        ["B", 340, 160, "f"],
+        ["C", 140, 340],
+        ["D", 340, 340, "f"],
+        ["E", 540, 250],
+      ],
+      [
+        ["A", "B", "a"],
+        ["A", "C", "b"],
+        ["B", "E", "a"],
+        ["B", "D", "b"],
+        ["C", "D", "a"],
+        ["C", "A", "b"],
+        ["D", "C", "a"],
+        ["D", "B", "b"],
+        ["E", "B", "a"],
+        ["E", "E", "b"],
+      ],
+    ),
+  },
+  {
+    title: "aⁿbⁿ",
+    topic: "PDA",
+    blurb: "Push an A for each a, pop one for each b. Accepts by final state.",
+    machine: build(
+      "pda",
+      [
+        ["q0", 160, 240, "i"],
+        ["q1", 400, 240],
+        ["q2", 620, 240, "f"],
+      ],
+      [
+        ["q0", "q0", "a", "", "A"],
+        ["q0", "q1", "", "", ""],
+        ["q1", "q1", "b", "A", ""],
+        ["q1", "q2", "", "Z", "Z"],
+      ],
+    ),
+  },
+  {
+    title: "Even palindromes wwᴿ",
+    topic: "PDA (nondeterministic)",
+    blurb: "The machine guesses the middle. Step through abba to watch the branches.",
+    machine: build(
+      "pda",
+      [
+        ["push", 160, 240, "i"],
+        ["pop", 400, 240],
+        ["done", 620, 240, "f"],
+      ],
+      [
+        ["push", "push", "a", "", "a"],
+        ["push", "push", "b", "", "b"],
+        ["push", "pop", "", "", ""],
+        ["pop", "pop", "a", "a", ""],
+        ["pop", "pop", "b", "b", ""],
+        ["pop", "done", "", "Z", "Z"],
+      ],
+    ),
+  },
+  {
+    title: "aⁿbⁿ decider",
+    topic: "Turing machine",
+    blurb: "Cross off an a (X) and a matching b (Y), repeat. Watch the tape.",
+    machine: build(
+      "tm",
+      [
+        ["q0", 140, 260, "i"],
+        ["q1", 340, 160],
+        ["q2", 540, 260],
+        ["q3", 340, 380],
+        ["q4", 560, 420, "f"],
+      ],
+      [
+        ["q0", "q1", "a", "X", "R"],
+        ["q0", "q3", "Y", "Y", "R"],
+        ["q0", "q4", "", "", "S"],
+        ["q1", "q1", "a", "a", "R"],
+        ["q1", "q1", "Y", "Y", "R"],
+        ["q1", "q2", "b", "Y", "L"],
+        ["q2", "q2", "a", "a", "L"],
+        ["q2", "q2", "Y", "Y", "L"],
+        ["q2", "q0", "X", "X", "R"],
+        ["q3", "q3", "Y", "Y", "R"],
+        ["q3", "q4", "", "", "S"],
+      ],
+    ),
+  },
+  {
+    title: "Binary increment",
+    topic: "Turing machine (transducer)",
+    blurb: "Adds 1 to a binary number. Try 1011 → 1100.",
+    machine: build(
+      "tm",
+      [
+        ["right", 160, 240, "i"],
+        ["carry", 400, 240],
+        ["done", 640, 240, "f"],
+      ],
+      [
+        ["right", "right", "0", "0", "R"],
+        ["right", "right", "1", "1", "R"],
+        ["right", "carry", "", "", "L"],
+        ["carry", "carry", "1", "0", "L"],
+        ["carry", "done", "0", "1", "S"],
+        ["carry", "done", "", "1", "S"],
+      ],
+    ),
+  },
+  {
+    title: "Rising-edge detector",
+    topic: "Mealy machine",
+    blurb: "Outputs 1 exactly when the input goes from 0 to 1.",
+    machine: build(
+      "mealy",
+      [
+        ["low", 220, 240, "i"],
+        ["high", 480, 240],
+      ],
+      [
+        ["low", "low", "0", "0"],
+        ["low", "high", "1", "1"],
+        ["high", "high", "1", "0"],
+        ["high", "low", "0", "0"],
+      ],
+    ),
+  },
+  {
+    title: "Count a's mod 3",
+    topic: "Moore machine",
+    blurb: "Each state outputs the count of a's so far, mod 3.",
+    machine: build(
+      "moore",
+      [
+        ["c0", 180, 240, "i"],
+        ["c1", 400, 140],
+        ["c2", 400, 340],
+      ],
+      [
+        ["c0", "c1", "a"],
+        ["c1", "c2", "a"],
+        ["c2", "c0", "a"],
+        ["c0", "c0", "b"],
+        ["c1", "c1", "b"],
+        ["c2", "c2", "b"],
+      ],
+      undefined,
+      { c0: "0", c1: "1", c2: "2" },
+    ),
+  },
+  {
+    title: "Balanced parentheses",
+    topic: "Context-free grammar",
+    blurb: "Try (()()) in the derivation and CYK tools.",
+    grammar: "S -> (S)S | ε",
+  },
+  {
+    title: "Arithmetic expressions",
+    topic: "LL(1) grammar",
+    blurb: "A classic LL(1) grammar. Look at FIRST/FOLLOW and parse a+a*(a).",
+    grammar: "E -> T R\nR -> + T R | ε\nT -> F Y\nY -> * F Y | ε\nF -> ( E ) | a",
+  },
+  {
+    title: "Even number of a's",
+    topic: "Right-linear grammar",
+    blurb: "A regular grammar. Convert it to an FA.",
+    grammar: "S -> aA | bS | ε\nA -> aS | bA",
+  },
+  {
+    title: "Contains aa or bb",
+    topic: "Regular expression",
+    blurb: "Convert to an NFA, then a minimal DFA.",
+    regex: "(a+b)*(aa+bb)(a+b)*",
+  },
+];

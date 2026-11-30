@@ -1,0 +1,166 @@
+// End-to-end smoke test: drives the running dev server in headless Edge/Chrome.
+// Usage: npm run dev (in another terminal), then: node scripts/smoke.mjs [url] [screenshotDir]
+import { chromium } from "playwright-core";
+import fs from "node:fs";
+import path from "node:path";
+
+const url = process.argv[2] ?? "http://localhost:5173";
+const outDir = process.argv[3] ?? "smoke-shots";
+fs.mkdirSync(outDir, { recursive: true });
+
+const candidates = [
+  process.env.BROWSER_PATH,
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/usr/bin/google-chrome",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+].filter(Boolean);
+const executablePath = candidates.find((p) => fs.existsSync(p));
+
+const browser = await chromium.launch({ executablePath, headless: true });
+const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+const shot = async (name) => {
+  await page.waitForTimeout(350); // let CSS transitions settle
+  await page.screenshot({ path: path.join(outDir, `${name}.png`) });
+};
+const step = async (name, f) => {
+  try {
+    await f();
+    console.log("ok  ", name);
+  } catch (e) {
+    console.log("FAIL", name, "-", e.message.split("\n")[0]);
+    errors.push(`${name}: ${e.message}`);
+  }
+};
+
+await page.goto(url);
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForSelector(".canvas");
+await shot("01-start");
+
+await step("step through NFA on abb", async () => {
+  await page.fill(".panel-body input.mono", "babb");
+  await page.click("text=Run to end");
+  await page.waitForSelector(".verdict.accept");
+  await shot("02-accept");
+});
+
+await step("convert NFA → DFA with walkthrough", async () => {
+  await page.click(".side-tabs >> text=Convert");
+  await page.click("text=NFA → DFA");
+  await page.waitForSelector(".walkthrough");
+  for (let i = 0; i < 4; i++) await page.click("text=Next ▶");
+  await shot("03-walkthrough");
+  await page.click(".wt-head >> text=Done");
+});
+
+await step("minimize the DFA", async () => {
+  await page.click("text=Minimize DFA");
+  await page.waitForSelector(".tab.on >> text=(minimal)");
+  await shot("04-minimal");
+});
+
+await step("build an FA by hand", async () => {
+  await page.click(".topbar >> text=New");
+  await page.click(".card >> text=Finite Automaton");
+  const box = await page.locator(".canvas").boundingBox();
+  const p1 = { x: box.x + 300, y: box.y + 300 };
+  const p2 = { x: box.x + 550, y: box.y + 300 };
+  await page.mouse.dblclick(p1.x, p1.y);
+  await page.mouse.dblclick(p2.x, p2.y);
+  // Shift-drag from q0 to q1
+  await page.keyboard.down("Shift");
+  await page.mouse.move(p1.x, p1.y);
+  await page.mouse.down();
+  await page.mouse.move(p2.x - 40, p2.y, { steps: 5 });
+  await page.mouse.move(p2.x, p2.y, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.waitForSelector(".popover input");
+  await page.keyboard.type("a, b");
+  await page.keyboard.press("Enter");
+  // Make q1 final via context menu
+  await page.mouse.click(p2.x, p2.y, { button: "right" });
+  await page.click(".context-menu >> text=Final state");
+  const labels = await page.locator(".elabel").allTextContents();
+  if (labels.length !== 2) throw new Error(`expected 2 labels, got ${labels.join("|")}`);
+  await page.click(".side-tabs >> text=Test");
+  await page.fill(".panel-body input.mono", "a");
+  await page.click("text=Run to end");
+  await page.waitForSelector(".verdict.accept");
+  await shot("05-handmade");
+});
+
+await step("inspect panel", async () => {
+  await page.click(".side-tabs >> text=Inspect");
+  await page.waitForSelector(".badge-pill");
+  await shot("06-inspect");
+});
+
+await step("PDA example", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Even palindromes");
+  await page.click(".side-tabs >> text=Test");
+  await page.fill(".panel-body input.mono", "abba");
+  await page.click("text=Start");
+  for (let i = 0; i < 3; i++) await page.click("text=Step ▶");
+  await shot("07-pda-step");
+  await page.click("text=End ⏭");
+  await page.waitForSelector(".verdict.accept");
+});
+
+await step("TM example", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Binary increment");
+  await page.click(".side-tabs >> text=Test");
+  await page.click(".segmented >> text=Multiple inputs");
+  await page.fill(".panel-body textarea", "1011\n111\n0");
+  await page.waitForSelector("td >> text=1100");
+  await shot("08-tm-batch");
+});
+
+await step("grammar example", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Balanced parentheses");
+  await page.fill(".text-doc-tools input.mono", "(()())");
+  await page.waitForSelector(".parse-tree");
+  await page.click(".segmented >> text=CYK");
+  await page.waitForSelector("table.cyk");
+  await shot("09-cyk");
+  await page.click(".segmented >> text=LL(1)");
+  await shot("10-ll1");
+});
+
+await step("regex example", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Contains aa or bb");
+  await page.fill(".text-doc-tools input.mono", "(a+b)*aa(a+b)*");
+  await page.waitForSelector(".callout.warn");
+  await page.click("text=→ minimal DFA");
+  await page.waitForSelector(".canvas");
+  await shot("11-regex-dfa");
+});
+
+await step("open a JFLAP .jff file", async () => {
+  await page.setInputFiles("input[type=file]", new URL("./fixtures/jflap-dfa.jff", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
+  await page.waitForSelector(".tab.on >> text=jflap-dfa");
+  const labels = await page.locator(".elabel").allTextContents();
+  if (!labels.includes("ε")) throw new Error("λ-transition not imported as ε: " + labels.join("|"));
+  await shot("12-jff");
+});
+
+await step("dark mode", async () => {
+  await page.click("button[title=Theme]");
+  await shot("13-dark");
+});
+
+await browser.close();
+if (errors.length) {
+  console.log("\nErrors:\n" + errors.join("\n"));
+  process.exit(1);
+}
+console.log("\nAll smoke steps passed.");

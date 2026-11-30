@@ -1,0 +1,97 @@
+# Automata Studio
+
+A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning automata theory. You build machines by drawing them, step through inputs, and watch conversions happen one step at a time. There's nothing to install: it's a static web app.
+
+![Stepping through an NFA](docs/simulate.png)
+
+## What it does
+
+**Machines:** finite automata (DFA / NFA / ε-NFA), pushdown automata, single-tape Turing machines, Mealy and Moore machines.
+
+**Editing**
+- Double-click to add a state. Drag from a state's outer ring (or Shift-drag) to add a transition. Drop on empty space to create and connect a new state in one move.
+- Right-click menus, inline label editors, undo/redo, pan and zoom, and auto-layout.
+- In an FA, type `a, b` to add several transitions at once. An empty field means ε (or the blank □ on a TM).
+
+**Simulation**
+- **Step through:** an input tape with a read head, every live configuration (with the stack for PDAs and the tape for TMs), and a count on each state when a nondeterministic machine is in several places at once. You can step backwards.
+- When the run finishes you get the **accepting path**, or a plain-language reason it was rejected ("got stuck in q1: no transition on 'b'"). Turing machines that revisit a configuration are reported as looping.
+- **Multiple inputs:** paste a list of strings and optionally write `yes`/`no` after each one. It checks your expectations, which makes it quick to grade your own homework.
+- PDA acceptance by final state, empty stack, or either.
+
+**Inspect:** shows whether the machine is a DFA, and if not, exactly which states or transitions make it nondeterministic. It also lists missing transitions and unreachable states, and hovering an item highlights it on the canvas.
+
+**Conversions** (results open in new tabs so you can compare)
+- NFA → DFA with a **step-by-step walkthrough** of the subset construction
+- DFA minimization; hover each refinement round to color the original states by block
+- Add a trap state, remove ε-transitions, complement, and intersection / union / difference of two FAs
+- FA → regular expression (state elimination, shown state by state)
+- FA → right-linear grammar
+- **Equivalence check** against a regex or another machine. When they differ, you get the **shortest counterexample string**.
+
+![Subset construction walkthrough](docs/subset-construction.png)
+
+**Grammars**
+- Brute-force leftmost derivation with a parse tree, using *your* rules
+- CYK with the full table and the parse tree
+- FIRST / FOLLOW, the LL(1) parse table (conflicts highlighted), and a parse trace
+- Conversion to Chomsky normal form with each step shown; CFG → PDA; right-linear grammar → FA
+
+![CYK](docs/cyk.png)
+
+**Regular expressions:** Thompson's construction to an ε-NFA, or straight to a (minimal) DFA. You can test strings and compare two expressions, with a counterexample when they differ.
+
+**Files**
+- Opens and saves **JFLAP `.jff` files** (FA, PDA, TM, Mealy, Moore, grammar, regex), so work moves between the two tools. You can also drag a file onto the page.
+- Export to PNG or SVG, or copy a **share link** that has the whole machine encoded in the URL.
+- Everything autosaves in the browser.
+
+## Coming from JFLAP
+
+| JFLAP | Automata Studio |
+| --- | --- |
+| Input → Step with Closure | Test → Step through |
+| Input → Multiple Run | Test → Multiple inputs |
+| Test → Highlight Nondeterminism | Inspect |
+| Test → Compare Equivalence | Convert → Check equivalence (with a counterexample) |
+| Convert → Convert to DFA / Minimize DFA | Convert (with a walkthrough / hoverable rounds) |
+| Convert → Convert FA to RE / to Grammar | Convert → Other representations |
+| Grammar → CYK Parse / Brute Force / LL(1) | Grammar tab → CYK / Derivation / LL(1) |
+| `λ` | `ε` (`λ` and `!` are also accepted when typing) |
+
+## Running it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests for all the algorithms
+npm run build      # static site in dist/
+```
+
+`npm run smoke` drives the running dev server in a headless Chromium-based browser (it uses an installed Edge or Chrome) and clicks through the main features.
+
+Pushing to `main` runs the tests and deploys to GitHub Pages through `.github/workflows/deploy.yml`. To turn that on, set Settings → Pages → Source to **GitHub Actions**.
+
+## How it's organized
+
+```
+src/core/        pure TypeScript, no UI. Everything here is unit-tested.
+  types.ts       the machine model (shared by all machine types)
+  sim.ts         one nondeterministic simulator for FA / PDA / TM / Mealy / Moore
+  fa.ts          analysis, subset construction, minimization, ε-removal,
+                 equivalence, products, state elimination, FA → grammar
+  regex.ts       parser, printer, simplifier, Thompson's construction
+  grammar.ts     parsing, CNF, CYK, derivations, FIRST/FOLLOW, LL(1), CFG → PDA
+  jff.ts         JFLAP .jff import/export
+  layout.ts      automatic layout for generated machines
+src/components/  React UI: SVG canvas editor, test / inspect / convert panels,
+                 grammar and regex views
+src/examples/    the built-in example gallery
+```
+
+The simulator treats every machine as a search over configurations, which is how JFLAP's stepping works. Each configuration keeps a link to its parent, so the UI can always show the path that led to a verdict.
+
+## Credits
+
+- The original [JFLAP](https://www.jflap.org/) by Susan Rodger and her students at Duke, which this project reimagines.
+- The automatic layout (BFS layers from the start state) and the self-loop / opposite-edge curve geometry are adapted from Mans Hulden's [bimachine-learning-jsdemo](https://mhulden.github.io/bimachine-learning-jsdemo/) (`draw.js`). See `src/core/layout.ts` and `src/components/geometry.ts`.
