@@ -25,6 +25,8 @@ export interface Example {
   machine?: Machine;
   grammar?: string;
   regex?: string;
+  /** A pumping-lemma language id (see core/pumping.ts). */
+  pumping?: string;
 }
 
 export const EXAMPLES: Example[] = [
@@ -267,5 +269,17 @@ export const EXAMPLES: Example[] = [
     topic: "Regular expression",
     blurb: "Convert to an NFA, then a minimal DFA.",
     regex: "(a+b)*(aa+bb)(a+b)*",
+  },
+  {
+    title: "aⁿbⁿ is not regular",
+    topic: "Pumping lemma",
+    blurb: "Play against the regular pumping lemma: pick a w the computer can't split.",
+    pumping: "reg-anbn",
+  },
+  {
+    title: "aⁿbⁿcⁿ is not context-free",
+    topic: "Pumping lemma",
+    blurb: "The context-free version: w = uvxyz with two pumped parts.",
+    pumping: "cf-anbncn",
   },
 ];

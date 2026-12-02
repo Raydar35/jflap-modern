@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { cyk, parseGrammar } from "./grammar";
+import { slr, slrParse } from "./lr";
+import { pdaToGrammar } from "./pdaToCfg";
+import { allSplits, breakingI, defenderSplit, pump, PUMP_LANGUAGES, splitError, survivingSplits } from "./pumping";
+import { quickRun, type PdaAcceptance } from "./sim";
+import type { Machine } from "./types";
+import { EXAMPLES } from "../examples";
+
+function strings(alphabet: string[], maxLen: number): string[] {
+  const out = [""];
+  let layer = [""];
+  for (let n = 1; n <= maxLen; n++) {
+    layer = layer.flatMap((w) => alphabet.map((c) => w + c));
+    out.push(...layer);
+  }
+  return out;
+}
+
+function pda(states: string, edges: [string, string, string, string, string][]): Machine {
+  return {
+    type: "pda",
+    states: states.split(" ").map((t) => ({ id: t.replace(/[*!]/g, ""), name: t.replace(/[*!]/g, ""), x: 0, y: 0, initial: t.includes("*"), final: t.includes("!") })),
+    transitions: edges.map(([from, read, pop, push, to], i) => ({ id: `t${i}`, from, to, read, pop, push })),
+  };
+}
+
+function sameLanguage(m: Machine, acceptance: PdaAcceptance, alphabet: string[], maxLen: number) {
+  const { grammar } = pdaToGrammar(m, acceptance);
+  for (const w of strings(alphabet, maxLen)) {
+    const viaPda = quickRun(m, w, { pdaAcceptance: acceptance }).verdict === "accept";
+    const viaCfg = grammar.productions.length ? cyk(grammar, w).accepted : false;
+    expect([w, viaCfg]).toEqual([w, viaPda]);
+  }
+}
+
+describe("PDA → CFG", () => {
+  it("converts every PDA example (final-state acceptance) to an equivalent grammar", () => {
+    const pdas = EXAMPLES.flatMap((e) => (e.machine?.type === "pda" ? [e.machine] : []));
+    expect(pdas.length).toBeGreaterThan(0);
+    for (const m of pdas) sameLanguage(m, "final", ["a", "b"], 6);
+  });
+
+  it("handles pop-nothing, multi-symbol pops and empty-stack acceptance", () => {
+    // aⁿbⁿ with a transition that pops nothing and one that pops two symbols.
+    const m = pda("p* q f!", [
+      ["p", "a", "", "A", "p"],
+      ["p", "", "", "", "q"],
+      ["q", "b", "A", "", "q"],
+      ["q", "", "Z", "", "f"],
+    ]);
+    sameLanguage(m, "final", ["a", "b"], 6);
+    sameLanguage(m, "empty", ["a", "b"], 6);
+    sameLanguage(m, "both", ["a", "b"], 6);
+    const two = pda("p* f!", [
+      ["p", "ab", "Z", "XZ", "p"],
+      ["p", "c", "XZ", "", "f"],
+    ]);
+    sameLanguage(two, "final", ["a", "b", "c"], 5);
+  });
+
+  it("names variables S, A, B, … and keeps a legend", () => {
+    const m = pda("p* f!", [["p", "a", "Z", "", "f"]]);
+    const r = pdaToGrammar(m);
+    expect(r.grammar.start).toBe("S");
+    expect(r.text).toBe("S -> a");
+    expect(cyk(parseGrammar(r.text), "a").accepted).toBe(true);
+    const pal = pdaToGrammar(EXAMPLES.find((e) => e.title.startsWith("Even palindromes"))!.machine!);
+    expect(pal.grammar.productions.length).toBe(9);
+    expect(pal.legend.map((l) => l.name)).toEqual(["A", "B"]);
+  });
+});
+
+describe("pumping lemma", () => {
+  it("checks the split constraints", () => {
+    expect(splitError("regular", "aaabbb", 3, [1, 3])).toMatch(/at most m/);
+    expect(splitError("regular", "aaabbb", 3, [1, 0])).toMatch(/not be empty/);
+    expect(splitError("regular", "aaabbb", 3, [0, 2])).toBeNull();
+    expect(splitError("cf", "aaabbb", 3, [1, 0, 2, 0])).toMatch(/both be empty/);
+    expect(pump("cf", "aaabbb", [2, 1, 0, 1], 2)).toBe("aaaabbbb");
+    expect(allSplits("regular", "aaaa", 2)).toEqual([[0, 1], [0, 2], [1, 1]]);
+  });
+
+  for (const lang of PUMP_LANGUAGES) {
+    it(`${lang.kind} ${lang.name}`, () => {
+      for (let m = 2; m <= 7; m++) {
+        if (lang.holds && m < (lang.minM ?? 2)) continue;
+        const w = lang.witness(m);
+        expect(lang.member(w), `witness(${m}) = ${w} is in L`).toBe(true);
+        expect(w.length).toBeGreaterThanOrEqual(m);
+        const d = defenderSplit(lang, w, m);
+        if (lang.holds) expect(d.wins, `defender survives on ${w}`).toBe(true);
+        else expect(survivingSplits(lang, w, m), `no split of ${w} survives (m=${m})`).toEqual([]);
+        if (!lang.holds) expect(breakingI(lang, w, d.split)).not.toBeNull();
+      }
+      if (lang.holds) {
+        // The lemma must hold for every member of length ≥ m, not just the witness.
+        const m = Math.max(lang.minM ?? 2, 3);
+        const maxLen = lang.alphabet.length > 2 ? 7 : 10;
+        for (const w of strings(lang.alphabet, maxLen)) if (w.length >= m && lang.member(w)) expect(defenderSplit(lang, w, m).wins, w).toBe(true);
+      }
+    });
+  }
+});
+
+describe("SLR(1)", () => {
+  const expr = parseGrammar(["E -> E + T | T", "T -> T * F | F", "F -> ( E ) | a"].join("\n"));
+  it("builds the textbook table for the expression grammar", () => {
+    const t = slr(expr);
+    expect(t.states.length).toBe(12);
+    expect(t.conflicts).toBe(0);
+    const r = slrParse(expr, "a+a*a", t);
+    expect(r.accepted).toBe(true);
+    expect(r.tree?.sym).toBe("E");
+    expect(slrParse(expr, "a+*a", t).accepted).toBe(false);
+    expect(slrParse(expr, "(a+a)*a", t).accepted).toBe(true);
+  });
+  it("agrees with CYK on a grammar with ε-rules", () => {
+    const g = parseGrammar("S -> a S b | ε");
+    const t = slr(g);
+    expect(t.conflicts).toBe(0);
+    for (const w of strings(["a", "b"], 8)) expect([w, slrParse(g, w, t).accepted]).toEqual([w, cyk(g, w).accepted]);
+  });
+  it("reports conflicts for an ambiguous grammar", () => {
+    expect(slr(parseGrammar("E -> E + E | a")).conflicts).toBeGreaterThan(0);
+  });
+});

@@ -35,9 +35,19 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 - Brute-force leftmost derivation with a parse tree, using *your* rules
 - CYK with the full table and the parse tree
 - FIRST / FOLLOW, the LL(1) parse table (conflicts highlighted), and a parse trace
+- SLR(1): the LR(0) item sets, the ACTION / GOTO table (conflicts highlighted), a shift-reduce trace and the parse tree
 - Conversion to Chomsky normal form with each step shown; CFG → PDA; right-linear grammar → FA
+- **PDA → CFG** using the [p X q] triple construction, with a legend for each variable. It works on any PDA (JFLAP only accepts PDAs in a special form): the machine is normalized first, and the result is cleaned up so it reads like a textbook grammar.
 
 ![CYK](docs/cyk.png)
+
+**Pumping lemma games** for regular and context-free languages (16 languages). Play either side:
+- *You try to break it:* the computer picks m and the split, you pick w and i.
+- *You try to pump it:* you pick m and the split, the computer picks w and i.
+
+After each round it checks *every* legal split of the string, so it can tell you whether your w really works against all of them, which is the actual proof, or whether you just got lucky.
+
+![Pumping lemma game](docs/pumping.png)
 
 **Regular expressions:** Thompson's construction to an ε-NFA, or straight to a (minimal) DFA. You can test strings and compare two expressions, with a counterexample when they differ.
 
@@ -56,7 +66,9 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 | Test → Compare Equivalence | Convert → Check equivalence (with a counterexample) |
 | Convert → Convert to DFA / Minimize DFA | Convert (with a walkthrough / hoverable rounds) |
 | Convert → Convert FA to RE / to Grammar | Convert → Other representations |
-| Grammar → CYK Parse / Brute Force / LL(1) | Grammar tab → CYK / Derivation / LL(1) |
+| Grammar → CYK Parse / Brute Force / LL(1) / SLR(1) | Grammar tab → CYK / Derivation / LL(1) / SLR(1) |
+| Convert → Convert PDA to Grammar | PDA → Convert → PDA → context-free grammar |
+| Regular / Context-Free Pumping Lemma | New → Pumping Lemma |
 | `λ` | `ε` (`λ` and `!` are also accepted when typing) |
 
 ## Running it
@@ -82,6 +94,9 @@ src/core/        pure TypeScript, no UI. Everything here is unit-tested.
                  equivalence, products, state elimination, FA → grammar
   regex.ts       parser, printer, simplifier, Thompson's construction
   grammar.ts     parsing, CNF, CYK, derivations, FIRST/FOLLOW, LL(1), CFG → PDA
+  lr.ts          LR(0) item sets, SLR(1) table and shift-reduce parser
+  pdaToCfg.ts    PDA → CFG (normalization + triple construction)
+  pumping.ts     pumping lemma languages, splits and both computer strategies
   jff.ts         JFLAP .jff import/export
   layout.ts      automatic layout for generated machines
 src/components/  React UI: SVG canvas editor, test / inspect / convert panels,

@@ -153,6 +153,49 @@ await step("open a JFLAP .jff file", async () => {
   await shot("12-jff");
 });
 
+await step("SLR(1) parse table", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Arithmetic expressions");
+  await page.click(".segmented >> text=SLR(1)");
+  await page.fill(".text-doc-tools input.mono", "a+a*(a)");
+  await page.waitForSelector(".verdict.accept");
+  await page.getByText(/Show the \d+ LR\(0\) item sets/).click();
+  await page.waitForSelector(".slr-state");
+  await shot("14-slr");
+});
+
+await step("PDA → CFG", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Even palindromes");
+  await page.click(".side-tabs >> text=Convert");
+  await page.locator("button.primary", { hasText: "Convert" }).click();
+  await page.waitForSelector(".grammar-preview");
+  await shot("15-pda-cfg");
+  await page.click("text=Open as grammar");
+  await page.fill(".text-doc-tools input.mono", "abba");
+  await page.waitForSelector(".parse-tree");
+});
+
+await step("pumping lemma: break it", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=aⁿbⁿ is not regular");
+  const m = Number((await page.locator(".pstep-title b").first().textContent()).replace(/\D/g, ""));
+  await page.fill(".pstep input.mono", "a".repeat(m) + "b".repeat(m));
+  await page.click("text=Use this w");
+  await page.click(".ipicker >> text=i = 0");
+  await page.waitForSelector(".pumping-analysis >> text=L is not regular");
+  await shot("16-pumping");
+});
+
+await step("pumping lemma: pump it", async () => {
+  await page.selectOption(".pumping-head select", "reg-a-even");
+  await page.click("text=You try to pump it");
+  await page.click("text=/Use m =/");
+  await page.click(".split-input:nth-child(2) >> text=+");
+  await page.click("text=Lock in this split");
+  await page.waitForSelector(".callout.ok");
+});
+
 await step("dark mode", async () => {
   await page.click("button[title=Theme]");
   await shot("13-dark");

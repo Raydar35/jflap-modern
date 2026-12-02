@@ -21,7 +21,7 @@ export interface MachineDoc extends Base {
   walkthrough?: Walkthrough;
 }
 export interface TextDoc extends Base {
-  kind: "grammar" | "regex";
+  kind: "grammar" | "regex" | "pumping";
   text: string;
 }
 export type Doc = MachineDoc | TextDoc;
@@ -90,7 +90,7 @@ function reducer(state: AppState, a: Action): AppState {
 export function machineDoc(machine: Machine, title: string, walkthrough?: Walkthrough): MachineDoc {
   return { id: uid("doc"), kind: "machine", title, machine, past: [], future: [], walkthrough };
 }
-export function textDoc(kind: "grammar" | "regex", text: string, title: string): TextDoc {
+export function textDoc(kind: TextDoc["kind"], text: string, title: string): TextDoc {
   return { id: uid("doc"), kind, title, text };
 }
 

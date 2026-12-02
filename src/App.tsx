@@ -3,6 +3,7 @@ import { ConvertPanel, InspectPanel } from "./components/AnalyzePanel";
 import { Canvas, type CanvasHandle, type Highlight, type Tool } from "./components/Canvas";
 import { GrammarView } from "./components/GrammarView";
 import { RegexView } from "./components/RegexView";
+import { PumpingView } from "./components/PumpingView";
 import { TestPanel } from "./components/TestPanel";
 import { grammarToJff, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
@@ -119,7 +120,8 @@ export default function App() {
       } catch (e) {
         notify((e as Error).message);
       }
-    } else download(`${name}.jff`, `<?xml version="1.0" encoding="UTF-8" standalone="no"?><structure><type>re</type><expression>${doc.text.replace(/ε/g, "!")}</expression></structure>`, "application/xml");
+    } else if (doc.kind === "pumping") notify("Pumping lemma games aren't saved as files. Use a share link instead.");
+    else download(`${name}.jff`, `<?xml version="1.0" encoding="UTF-8" standalone="no"?><structure><type>re</type><expression>${doc.text.replace(/ε/g, "!")}</expression></structure>`, "application/xml");
   };
 
   const share = async () => {
@@ -138,6 +140,7 @@ export default function App() {
     if (ex.machine) openDoc(machineDoc(structuredClone(ex.machine), ex.title));
     else if (ex.grammar) openDoc(textDoc("grammar", ex.grammar, ex.title));
     else if (ex.regex) openDoc(textDoc("regex", ex.regex, ex.title));
+    else if (ex.pumping) openDoc(textDoc("pumping", ex.pumping, ex.title));
     setModal(null);
   };
 
@@ -195,7 +198,7 @@ export default function App() {
       <div className="tabs">
         {state.docs.map((d) => (
           <div key={d.id} className={`tab${d.id === state.active ? " on" : ""}`} onClick={() => dispatch({ type: "activate", id: d.id })}>
-            <span className="tab-kind">{d.kind === "machine" ? SHORT[d.machine.type] : d.kind === "grammar" ? "CFG" : "RE"}</span>
+            <span className="tab-kind">{d.kind === "machine" ? SHORT[d.machine.type] : d.kind === "grammar" ? "CFG" : d.kind === "pumping" ? "PL" : "RE"}</span>
             <span
               className="tab-title"
               onDoubleClick={() => {
@@ -301,6 +304,7 @@ export default function App() {
         )}
 
         {doc?.kind === "grammar" && <GrammarView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} openDoc={openDoc} />}
+        {doc?.kind === "pumping" && <PumpingView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} />}
         {doc?.kind === "regex" && <RegexView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} openDoc={openDoc} />}
       </main>
 
@@ -434,8 +438,9 @@ function NewDialog({ onPick }: { onPick(d: Doc): void }) {
     { label: "Turing Machine", desc: "Single tape, L / R / S moves", make: () => newMachineDoc("tm") },
     { label: "Mealy Machine", desc: "Output on transitions", make: () => newMachineDoc("mealy") },
     { label: "Moore Machine", desc: "Output on states", make: () => newMachineDoc("moore") },
-    { label: "Grammar", desc: "CFG: derivations, CYK, LL(1), CNF", make: () => textDoc("grammar", "S -> aSb | ε", "Untitled grammar") },
+    { label: "Grammar", desc: "CFG: derivations, CYK, LL(1), SLR(1), CNF", make: () => textDoc("grammar", "S -> aSb | ε", "Untitled grammar") },
     { label: "Regular Expression", desc: "Convert, test, compare", make: () => textDoc("regex", "(a+b)*abb", "Untitled regex") },
+    { label: "Pumping Lemma", desc: "Regular and context-free pumping games", make: () => textDoc("pumping", "reg-anbn", "Pumping lemma") },
   ];
   return (
     <>
@@ -541,6 +546,12 @@ function HelpDialog() {
         </li>
         <li>
           <em>Test → Highlight Nondeterminism</em> is the <strong>Inspect</strong> panel.
+        </li>
+        <li>
+          <em>Grammar → Build LL(1) / SLR(1) Parse Table</em> are the <strong>LL(1)</strong> and <strong>SLR(1)</strong> tools in a grammar tab. <em>Convert → Convert PDA to Grammar</em> is in a PDA's <strong>Convert</strong> panel and works on any PDA, not only ones in JFLAP's special form.
+        </li>
+        <li>
+          <em>Regular / Context-Free Pumping Lemma</em> is <strong>New → Pumping Lemma</strong>. You can play either side, and afterwards it tells you whether your choice could have been beaten.
         </li>
         <li>
           <strong>Open</strong> reads .jff files and <strong>Save .jff</strong> writes them, so files move between both tools.

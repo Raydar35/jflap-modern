@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { analyzeFA, compareFA, completeDFA, complementFA, faToGrammar, faToRegex, minimizeDFA, nfaToDfa, productFA, removeEpsilon, type Issue } from "../core/fa";
 import { circleLayout, layeredLayout } from "../core/layout";
+import { pdaToGrammar, type PdaToCfgResult } from "../core/pdaToCfg";
+import type { PdaAcceptance } from "../core/sim";
 import { parseRegex, regexToNFA } from "../core/regex";
 import { inputAlphabet, type Machine } from "../core/types";
 import { machineDoc, textDoc, type Doc, type MachineDoc, type Walkthrough } from "../store";
@@ -149,8 +151,11 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
   const [cmpTarget, setCmpTarget] = useState<string>("regex");
   const [cmpResult, setCmpResult] = useState<string | null>(null);
   const [combineWith, setCombineWith] = useState<string>("");
+  const [pdaAcc, setPdaAcc] = useState<PdaAcceptance>("final");
+  const [cfg, setCfg] = useState<PdaToCfgResult | null>(null);
   useEffect(() => () => setHighlight(undefined), [setHighlight]);
   useEffect(() => {
+    setCfg(null);
     setRounds(null);
     setElim(null);
     setCmpResult(null);
@@ -347,7 +352,59 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
           </Section>
         </>
       )}
-      {m.type !== "fa" && <p className="muted small">More conversions are available for finite automata and grammars. Grammars can be converted to PDAs from the grammar editor.</p>}
+      {m.type === "pda" && (
+        <Section title="PDA → context-free grammar">
+          <p className="muted small">
+            Each variable [p X q] stands for "go from state p to state q while popping X". Any PDA works: it is normalized first (one bottom marker, one symbol popped per
+            step, acceptance turned into an empty stack), and useless rules are removed at the end.
+          </p>
+          <div className="input-row">
+            <label className="small">
+              Accept by{" "}
+              <select value={pdaAcc} onChange={(e) => (setPdaAcc(e.target.value as PdaAcceptance), setCfg(null))}>
+                <option value="final">final state</option>
+                <option value="empty">empty stack</option>
+                <option value="both">either</option>
+              </select>
+            </label>
+          </div>
+          <button className="primary" onClick={guard(() => setCfg(pdaToGrammar(m, pdaAcc)))}>
+            Convert
+          </button>
+          {cfg && (
+            <div className="pda-cfg">
+              <ol className="small">
+                {cfg.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+                <li>
+                  The construction produced {cfg.rulesBefore} rules; {cfg.grammar.productions.length} are left after removing variables that derive nothing or can't be reached.
+                </li>
+              </ol>
+              {cfg.legend.length > 0 && (
+                <table className="legend-table small">
+                  <tbody>
+                    {cfg.legend.slice(0, 40).map((l) => (
+                      <tr key={l.name}>
+                        <td className="mono">{l.name}</td>
+                        <td className="mono">{l.triple}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {cfg.legend.length > 40 && <p className="muted small">…and {cfg.legend.length - 40} more variables.</p>}
+              <pre className="mono small grammar-preview">{cfg.text}</pre>
+              <button onClick={() => openDoc(textDoc("grammar", cfg.text, `${doc.title} as grammar`))}>Open as grammar</button>
+            </div>
+          )}
+        </Section>
+      )}
+      {m.type !== "fa" && (
+        <p className="muted small">
+          {m.type === "pda" ? "Grammars convert back to PDAs from the grammar editor." : "More conversions are available for finite automata, PDAs and grammars."}
+        </p>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { classify, cyk, derive, grammarToFA, grammarToPDA, ll1, ll1Parse, parseGrammar, printGrammar, showRhs, terminals, toCNF, variables, type Grammar } from "../core/grammar";
 import { machineDoc, textDoc, type Doc, type TextDoc } from "../store";
 import { ParseTreeView } from "./ParseTree";
+import { actionText, itemText, slr, slrParse } from "../core/lr";
 
 interface Props {
   doc: TextDoc;
@@ -9,7 +10,7 @@ interface Props {
   openDoc(d: Doc): void;
 }
 
-type Tool = "brute" | "cyk" | "ll1" | "batch";
+type Tool = "brute" | "cyk" | "ll1" | "slr" | "batch";
 
 export function GrammarView({ doc, setText, openDoc }: Props) {
   const parsed = useMemo((): { g: Grammar | null; error: string | null } => {
@@ -64,6 +65,9 @@ export function GrammarView({ doc, setText, openDoc }: Props) {
           <button className={tool === "ll1" ? "on" : ""} onClick={() => setTool("ll1")}>
             LL(1)
           </button>
+          <button className={tool === "slr" ? "on" : ""} onClick={() => setTool("slr")}>
+            SLR(1)
+          </button>
           <button className={tool === "batch" ? "on" : ""} onClick={() => setTool("batch")}>
             Multiple
           </button>
@@ -76,6 +80,7 @@ export function GrammarView({ doc, setText, openDoc }: Props) {
         {g && tool === "brute" && <BruteTool g={g} w={input} />}
         {g && tool === "cyk" && <CykTool g={g} w={input} />}
         {g && tool === "ll1" && <LL1Tool g={g} w={input} />}
+        {g && tool === "slr" && <SLRTool g={g} w={input} />}
         {g && tool === "batch" && <GrammarBatch g={g} />}
       </div>
     </div>
@@ -205,6 +210,117 @@ function CykTool({ g, w }: { g: Grammar; w: string }) {
           <ParseTreeView tree={res.tree} />
         </>
       )}
+    </div>
+  );
+}
+
+function SLRTool({ g, w }: { g: Grammar; w: string }) {
+  const t = useMemo(() => slr(g), [g]);
+  const res = useMemo(() => slrParse(g, w, t), [g, w, t]);
+  const [showItems, setShowItems] = useState(false);
+  const gotoCols = t.variables;
+  return (
+    <div className="stack">
+      {t.conflicts > 0 && (
+        <p className="callout warn">
+          This grammar is not SLR(1): {t.conflicts} table cell(s) have more than one action (shown in red). The parser below prefers shifting, like yacc.
+        </p>
+      )}
+      <div className="subhead">
+        Productions (numbered for reductions)
+      </div>
+      <ol className="slr-prods mono small" start={0}>
+        {t.prods.map((p, i) => (
+          <li key={i}>
+            {p.lhs} → {showRhs(p.rhs)}
+          </li>
+        ))}
+      </ol>
+      <button className="link" onClick={() => setShowItems((x) => !x)}>
+        {showItems ? "Hide" : "Show"} the {t.states.length} LR(0) item sets
+      </button>
+      {showItems && (
+        <div className="slr-items">
+          {t.states.map((items, s) => (
+            <div key={s} className="slr-state">
+              <div className="slr-state-n">{s}</div>
+              {items.map((it) => (
+                <div key={`${it.prod}.${it.dot}`} className="mono small">
+                  {itemText(t.prods, it)}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="subhead">Parse table</div>
+      <div className="cyk-scroll">
+        <table className="results ll1">
+          <thead>
+            <tr>
+              <th></th>
+              <th colSpan={t.terminals.length}>ACTION</th>
+              <th colSpan={gotoCols.length}>GOTO</th>
+            </tr>
+            <tr>
+              <th>state</th>
+              {t.terminals.map((c) => (
+                <th key={c} className="mono">
+                  {c}
+                </th>
+              ))}
+              {gotoCols.map((c) => (
+                <th key={c} className="mono">
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {t.states.map((_, s) => (
+              <tr key={s}>
+                <td className="mono">{s}</td>
+                {t.terminals.map((c) => {
+                  const acts = t.action.get(s)?.get(c) ?? [];
+                  return (
+                    <td key={c} className={`mono${acts.length > 1 ? " conflict" : ""}`}>
+                      {acts.map(actionText).join(" / ")}
+                    </td>
+                  );
+                })}
+                {gotoCols.map((c) => (
+                  <td key={c} className="mono">
+                    {t.goto.get(s)?.get(c) ?? ""}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">sN = shift and go to state N · rN = reduce by production N · acc = accept</p>
+      <div className={`verdict ${res.accepted ? "accept" : "reject"}`}>
+        <strong>{res.accepted ? "Accepted" : "Rejected"}</strong>
+      </div>
+      <table className="results trace">
+        <thead>
+          <tr>
+            <th>Stack</th>
+            <th>Input</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {res.steps.map((s, i) => (
+            <tr key={i}>
+              <td className="mono">{s.stack}</td>
+              <td className="mono">{s.input}</td>
+              <td className={s.action.startsWith("error") ? "reject" : ""}>{s.action}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {res.tree && <ParseTreeView tree={res.tree} />}
     </div>
   );
 }
