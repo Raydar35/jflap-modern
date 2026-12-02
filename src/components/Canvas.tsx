@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { nextStateName, transitionLabel, uid, type Machine, type Move, type State, type Transition } from "../core/types";
+import { nextStateName, tapeCount, tapeOps, transitionLabel, uid, type Machine, type Move, type State, type TapeOp, type Transition } from "../core/types";
 import { edgeBetween, nameFontSize, RING_COLORS, selfLoop, stateRadius, type EdgeShape } from "./geometry";
 
 export type Tool = "select" | "state" | "transition" | "delete";
@@ -328,7 +328,10 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
         <path d={shape.d} className="edge-hit" onDoubleClick={(e) => (e.stopPropagation(), !readOnly && openTransitionEditor(from, to, ts[0].id))} />
         <path d={shape.d} className="edge-line" markerEnd={`url(#${active ? "arrow-active" : flagged ? "arrow-flagged" : "arrow"})`} />
         {ts.map((t, i) => {
-          const y = shape.ly + shape.stackDir * i * 17;
+          // Multi-tape TM labels take one line per tape; blocks stack away from the edge.
+          const lines = machine.type === "tm" && tapeCount(machine) > 1 ? transitionLabel(t, "tm").split(" | ") : [transitionLabel(t, machine.type)];
+          const block = lines.length * 17 + (lines.length > 1 ? 5 : 0);
+          const y = shape.ly + shape.stackDir * i * block - (shape.stackDir < 0 ? (lines.length - 1) * 17 : 0);
           const tsel = sel?.kind === "transition" && sel.id === t.id;
           return (
             <text
@@ -354,7 +357,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
                 openMenu(e, { kind: "transition", id: t.id });
               }}
             >
-              {transitionLabel(t, machine.type)}
+              {lines.length === 1
+                ? lines[0]
+                : lines.map((l, j) => (
+                    <tspan key={j} x={shape.lx} dy={j === 0 ? 0 : 17}>
+                      {l}
+                    </tspan>
+                  ))}
             </text>
           );
         })}
@@ -489,6 +498,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
         <TransitionEditor
           key={`${editor.from}>${editor.to}>${editor.id ?? "new"}`}
           type={machine.type}
+          tapes={tapeCount(machine)}
           at={toScreen(editor.x, editor.y)}
           initial={editor.id ? machine.transitions.find((t) => t.id === editor.id) : undefined}
           onSave={(vals) => saveTransition(editor, vals)}
@@ -556,6 +566,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
 
 function TransitionEditor({
   type,
+  tapes = 1,
   at,
   initial,
   onSave,
@@ -563,6 +574,7 @@ function TransitionEditor({
   onDelete,
 }: {
   type: Machine["type"];
+  tapes?: number;
   at: { x: number; y: number };
   initial?: Transition;
   onSave(v: Partial<Transition>[]): void;
@@ -575,6 +587,8 @@ function TransitionEditor({
   const [write, setWrite] = useState(initial?.write ?? "");
   const [move, setMove] = useState<Move>(initial?.move ?? "R");
   const [output, setOutput] = useState(initial?.output ?? "");
+  const [ops, setOps] = useState<TapeOp[]>(() => (initial ? tapeOps(initial, tapes) : Array.from({ length: tapes }, (_, j) => ({ read: "", write: "", move: j === 0 ? "R" : "S" }))));
+  const setOp = (j: number, patch: Partial<TapeOp>) => setOps((o) => o.map((x, k) => (k === j ? { ...x, ...patch } : x)));
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => {
     first.current?.focus();
@@ -588,7 +602,10 @@ function TransitionEditor({
       const parts = read.includes(",") ? read.split(",").map(clean) : [clean(read)];
       onSave([...new Set(parts)].map((r) => ({ read: r })));
     } else if (type === "pda") onSave([{ read: clean(read), pop: clean(pop), push: clean(push) }]);
-    else if (type === "tm") onSave([{ read: clean(read).replace("□", ""), write: clean(write).replace("□", ""), move }]);
+    else if (type === "tm" && tapes > 1) {
+      const c = ops.map((o) => ({ read: clean(o.read).replace("□", ""), write: clean(o.write).replace("□", ""), move: o.move }));
+      onSave([{ read: c[0].read, write: c[0].write, move: c[0].move, more: c.slice(1) }]);
+    } else if (type === "tm") onSave([{ read: clean(read).replace("□", ""), write: clean(write).replace("□", ""), move }]);
     else onSave([{ read: clean(read), output: clean(output) }]);
   };
   const key = (e: React.KeyboardEvent) => {
@@ -614,7 +631,32 @@ function TransitionEditor({
             {field("Push", push, setPush, "ε", false, 60)}
           </>
         )}
-        {type === "tm" && (
+        {type === "tm" && tapes > 1 && (
+          <div className="tape-rows">
+            {ops.map((o, j) => (
+              <div key={j} className="tape-row">
+                <span className="tape-row-n">Tape {j + 1}</span>
+                <label>
+                  {j === 0 && <span>Read</span>}
+                  <input ref={j === 0 ? first : undefined} value={o.read} onChange={(e) => setOp(j, { read: e.target.value })} onKeyDown={key} placeholder="□" style={{ width: 40 }} />
+                </label>
+                <label>
+                  {j === 0 && <span>Write</span>}
+                  <input value={o.write} onChange={(e) => setOp(j, { write: e.target.value })} onKeyDown={key} placeholder="□" style={{ width: 40 }} />
+                </label>
+                <label>
+                  {j === 0 && <span>Move</span>}
+                  <select value={o.move} onChange={(e) => setOp(j, { move: e.target.value as Move })} onKeyDown={key}>
+                    <option value="R">R</option>
+                    <option value="L">L</option>
+                    <option value="S">S</option>
+                  </select>
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
+        {type === "tm" && tapes === 1 && (
           <>
             {field("Read", read, setRead, "□", true, 44)}
             {field("Write", write, setWrite, "□", false, 44)}

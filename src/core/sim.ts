@@ -3,7 +3,7 @@
 // step, the way JFLAP's "step" button works, but also remembers parent links so
 // the UI can show the exact path that led to acceptance (or the deepest dead end).
 
-import { BLANK, type Machine, type State, type Transition } from "./types";
+import { BLANK, tapeCount, tapeOps, type Machine, type State, type Transition } from "./types";
 
 export type PdaAcceptance = "final" | "empty" | "both";
 
@@ -22,9 +22,11 @@ export interface Config {
   pos: number;
   /** PDA stack, top = index 0. */
   stack: string;
-  /** TM tape and head. */
+  /** TM tape and head (tape 1 for a multi-tape machine). */
   tape: string[];
   head: number;
+  /** Multi-tape TM: tapes 2, 3, … */
+  more?: { tape: string[]; head: number }[];
   /** Transducer output so far. */
   output: string;
   parent: Config | null;
@@ -79,6 +81,7 @@ export class Run {
       stack: m.type === "pda" ? this.opts.initialStack : "",
       tape,
       head: 0,
+      more: tapeCount(m) > 1 ? Array.from({ length: tapeCount(m) - 1 }, () => ({ tape: [BLANK], head: 0 })) : undefined,
       output: startOutput,
       parent: null,
       via: null,
@@ -107,7 +110,7 @@ export class Run {
       case "pda":
         return `${c.state}|${c.pos}|${c.stack}`;
       case "tm":
-        return `${c.state}|${c.head}|${c.tape.join("")}`;
+        return `${c.state}|${c.head}|${c.tape.join("")}${(c.more ?? []).map((t) => `|${t.head}|${t.tape.join("")}`).join("")}`;
       default:
         return `${c.state}|${c.pos}`;
     }
@@ -183,19 +186,22 @@ export class Run {
           break;
         }
         case "tm": {
-          const under = c.tape[c.head] ?? BLANK;
-          const want = t.read === "" ? BLANK : t.read;
-          if (under !== want) break;
-          const tape = [...c.tape];
-          tape[c.head] = t.write === "" || t.write === undefined ? BLANK : t.write;
-          let head = c.head + (t.move === "L" ? -1 : t.move === "S" ? 0 : 1);
-          if (head < 0) {
-            tape.unshift(BLANK);
-            head = 0;
-          }
-          if (head >= tape.length) tape.push(BLANK);
-          const norm = normalizeTape(tape, head);
-          res.push(mk(t, { state: t.to, tape: norm.tape, head: norm.head }));
+          const k = tapeCount(this.m);
+          const ops = tapeOps(t, k);
+          const tapes = [{ tape: c.tape, head: c.head }, ...(c.more ?? [])];
+          if (!ops.every((o, j) => (tapes[j].tape[tapes[j].head] ?? BLANK) === (o.read === "" ? BLANK : o.read))) break;
+          const next = ops.map((o, j) => {
+            const tape = [...tapes[j].tape];
+            tape[tapes[j].head] = o.write === "" ? BLANK : o.write;
+            let head = tapes[j].head + (o.move === "L" ? -1 : o.move === "S" ? 0 : 1);
+            if (head < 0) {
+              tape.unshift(BLANK);
+              head = 0;
+            }
+            if (head >= tape.length) tape.push(BLANK);
+            return normalizeTape(tape, head);
+          });
+          res.push(mk(t, { state: t.to, tape: next[0].tape, head: next[0].head, more: k > 1 ? next.slice(1) : undefined }));
           break;
         }
       }

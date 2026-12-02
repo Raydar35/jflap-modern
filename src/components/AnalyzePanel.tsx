@@ -4,7 +4,7 @@ import { circleLayout, layeredLayout } from "../core/layout";
 import { pdaToGrammar, type PdaToCfgResult } from "../core/pdaToCfg";
 import type { PdaAcceptance } from "../core/sim";
 import { parseRegex, regexToNFA } from "../core/regex";
-import { inputAlphabet, type Machine } from "../core/types";
+import { inputAlphabet, tapeCount, tapeOps, type Machine } from "../core/types";
 import { machineDoc, textDoc, type Doc, type MachineDoc, type Walkthrough } from "../store";
 import type { Highlight } from "./Canvas";
 import { RING_COLORS } from "./geometry";
@@ -56,11 +56,16 @@ export function InspectPanel({ doc, setHighlight }: Props) {
       // Nondeterminism check for TMs (same read in same state) — common mistake.
       if (m.type === "tm") {
         const seen = new Map<string, string[]>();
+        const k = tapeCount(m);
         for (const t of m.transitions) {
-          const k = `${t.from}|${t.read}`;
-          seen.set(k, [...(seen.get(k) ?? []), t.id]);
+          const reads = tapeOps(t, k).map((o) => o.read || "□").join(", ");
+          const key = `${t.from}|${reads}`;
+          seen.set(key, [...(seen.get(key) ?? []), t.id]);
         }
-        for (const [k, ids] of seen) if (ids.length > 1) issues.push({ text: `${names.get(k.split("|")[0])} has ${ids.length} transitions reading '${k.split("|")[1] || "□"}' (nondeterministic)`, ids: [k.split("|")[0], ...ids] });
+        for (const [key, ids] of seen) {
+          const [from, reads] = [key.slice(0, key.indexOf("|")), key.slice(key.indexOf("|") + 1)];
+          issues.push(...(ids.length > 1 ? [{ text: `${names.get(from)} has ${ids.length} transitions reading ${k > 1 ? `(${reads})` : `'${reads}'`} (nondeterministic)`, ids: [from, ...ids] }] : []));
+        }
       }
     }
     if (m.type === "mealy" || m.type === "moore") {

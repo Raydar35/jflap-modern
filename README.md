@@ -6,7 +6,7 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 
 ## What it does
 
-**Machines:** finite automata (DFA / NFA / ε-NFA), pushdown automata, single-tape Turing machines, Mealy and Moore machines.
+**Machines:** finite automata (DFA / NFA / ε-NFA), pushdown automata, Turing machines with 1 to 5 tapes, Mealy and Moore machines.
 
 **Editing**
 - Double-click to add a state. Drag from a state's outer ring (or Shift-drag) to add a transition. Drop on empty space to create and connect a new state in one move.
@@ -18,6 +18,7 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 - When the run finishes you get the **accepting path**, or a plain-language reason it was rejected ("got stuck in q1: no transition on 'b'"). Turing machines that revisit a configuration are reported as looping.
 - **Multiple inputs:** paste a list of strings and optionally write `yes`/`no` after each one. It checks your expectations, which makes it quick to grade your own homework.
 - PDA acceptance by final state, empty stack, or either.
+- **Multi-tape Turing machines:** choose 1 to 5 tapes from the canvas header. Each transition has one read / write / move row per tape. Every tape is shown while stepping, and the input starts on tape 1.
 
 **Inspect:** shows whether the machine is a DFA, and if not, exactly which states or transitions make it nondeterministic. It also lists missing transitions and unreachable states, and hovering an item highlights it on the canvas.
 
@@ -52,7 +53,7 @@ After each round it checks *every* legal split of the string, so it can tell you
 **Regular expressions:** Thompson's construction to an ε-NFA, or straight to a (minimal) DFA. You can test strings and compare two expressions, with a counterexample when they differ.
 
 **Files**
-- Opens and saves **JFLAP `.jff` files** (FA, PDA, TM, Mealy, Moore, grammar, regex), so work moves between the two tools. You can also drag a file onto the page.
+- Opens and saves **JFLAP `.jff` files** (FA, PDA, TM including multi-tape, Mealy, Moore, grammar, regex), so work moves between the two tools. You can also drag a file onto the page.
 - Export to PNG or SVG, or copy a **share link** that has the whole machine encoded in the URL.
 - Everything autosaves in the browser.
 

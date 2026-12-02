@@ -32,6 +32,15 @@ export interface Transition {
   move?: Move;
   /** Mealy: output emitted on this transition. */
   output?: string;
+  /** Multi-tape TM: read / write / move for tapes 2, 3, … (read, write and move above are tape 1). */
+  more?: TapeOp[];
+}
+
+/** One tape's part of a multi-tape TM transition. "" means the blank. */
+export interface TapeOp {
+  read: string;
+  write: string;
+  move: Move;
 }
 
 export interface Machine {
@@ -40,6 +49,8 @@ export interface Machine {
   transitions: Transition[];
   /** Free-form notes shown with the machine (examples use this). */
   notes?: string;
+  /** Turing machines: number of tapes (default 1). */
+  tapes?: number;
 }
 
 export const EPS = "ε";
@@ -73,7 +84,7 @@ export function transitionLabel(t: Transition, type: MachineType): string {
     case "pda":
       return `${showEps(t.read)}, ${showEps(t.pop)} → ${showEps(t.push)}`;
     case "tm":
-      return `${t.read || BLANK} → ${t.write || BLANK}, ${t.move ?? "R"}`;
+      return tapeOps(t).map((o) => `${o.read || BLANK} → ${o.write || BLANK}, ${o.move}`).join(" | ");
     case "mealy":
       return `${showEps(t.read)} / ${showEps(t.output)}`;
     default:
@@ -81,10 +92,33 @@ export function transitionLabel(t: Transition, type: MachineType): string {
   }
 }
 
+export const tapeCount = (m: Machine) => (m.type === "tm" ? Math.max(1, m.tapes ?? 1) : 1);
+
+/** Every tape's operation for a TM transition, tape 1 first. */
+export function tapeOps(t: Transition, k = 1 + (t.more?.length ?? 0)): TapeOp[] {
+  const ops: TapeOp[] = [{ read: t.read, write: t.write ?? "", move: t.move ?? "R" }, ...(t.more ?? [])];
+  while (ops.length < k) ops.push({ read: "", write: "", move: "S" });
+  return ops.slice(0, k);
+}
+
+/** Change a TM's number of tapes, padding or trimming every transition. New tapes default to "□ → □, S". */
+export function setTapeCount(m: Machine, k: number): Machine {
+  const n = Math.max(1, Math.min(5, Math.round(k)));
+  return {
+    ...m,
+    tapes: n,
+    transitions: m.transitions.map((t) => {
+      const more = tapeOps(t, n).slice(1);
+      const { more: _old, ...rest } = t;
+      return n === 1 ? rest : { ...rest, more };
+    }),
+  };
+}
+
 /** Alphabet of input symbols used on transitions (single chars). */
 export function inputAlphabet(m: Machine): string[] {
   const set = new Set<string>();
-  for (const t of m.transitions) for (const c of t.read) set.add(c);
+  for (const t of m.transitions) for (const c of t.read) set.add(c); // tape 1 holds the input
   if (m.type === "tm") set.delete(BLANK);
   return [...set].sort();
 }

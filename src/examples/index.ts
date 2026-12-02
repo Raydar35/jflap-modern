@@ -18,6 +18,14 @@ function build(type: MachineType, states: S[], ts: T[], notes?: string, outputs?
   };
 }
 
+type Op = [read: string, write: string, move: Move];
+function twoTape(states: S[], ts: [from: string, to: string, t1: Op, t2: Op][], notes?: string): Machine {
+  const m = build("tm", states, [], notes);
+  m.tapes = 2;
+  m.transitions = ts.map(([from, to, [r1, w1, m1], [r2, w2, m2]], i) => ({ id: `ex${i}`, from, to, read: r1, write: w1, move: m1, more: [{ read: r2, write: w2, move: m2 }] }));
+  return m;
+}
+
 export interface Example {
   title: string;
   topic: string;
@@ -203,6 +211,31 @@ export const EXAMPLES: Example[] = [
         ["carry", "done", "0", "1", "S"],
         ["carry", "done", "", "1", "S"],
       ],
+    ),
+  },
+  {
+    title: "aⁿbⁿcⁿ on two tapes",
+    topic: "Multi-tape Turing machine",
+    blurb: "Copies the a's to tape 2, then checks them off against the b's (going left) and the c's (going right). Try aabbcc.",
+    machine: twoTape(
+      [
+        ["start", 100, 260, "i"],
+        ["copy a", 330, 260],
+        ["match b", 560, 260],
+        ["match c", 790, 260],
+        ["accept", 790, 450, "f"],
+      ],
+      [
+        ["start", "copy a", ["a", "a", "R"], ["", "a", "R"]],
+        ["start", "accept", ["", "", "S"], ["", "", "S"]],
+        ["copy a", "copy a", ["a", "a", "R"], ["", "a", "R"]],
+        ["copy a", "match b", ["b", "b", "S"], ["", "", "L"]],
+        ["match b", "match b", ["b", "b", "R"], ["a", "a", "L"]],
+        ["match b", "match c", ["c", "c", "S"], ["", "", "R"]],
+        ["match c", "match c", ["c", "c", "R"], ["a", "a", "R"]],
+        ["match c", "accept", ["", "", "S"], ["", "", "S"]],
+      ],
+      "In a 2-tape transition, each row is one tape: read → write, move.",
     ),
   },
   {

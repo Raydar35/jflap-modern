@@ -2,7 +2,7 @@
 // they (or their instructor) already made in the original tool.
 
 import type { Machine, MachineType, Move, State, Transition } from "./types";
-import { BLANK } from "./types";
+import { BLANK, tapeCount, tapeOps } from "./types";
 import type { Grammar } from "./grammar";
 
 export type JffDoc =
@@ -36,8 +36,9 @@ export function parseJff(xml: string): JffDoc {
 
   const mtype = TYPE_IN[type];
   if (!mtype) throw new Error(`Unsupported JFLAP structure type "${type}". Supported: fa, pda, turing, mealy, moore, grammar, re.`);
-  if (mtype === "tm" && root.querySelector("tapes") && text(root.querySelector("tapes")) !== "1")
-    throw new Error("Multi-tape Turing machines are not supported yet.");
+  const tapesEl = mtype === "tm" ? root.getElementsByTagName("tapes")[0] : undefined;
+  const tapes = tapesEl ? Math.max(1, parseInt(text(tapesEl), 10) || 1) : 1;
+  if (tapes > 5) throw new Error(`This machine uses ${tapes} tapes; at most 5 are supported.`);
 
   const states: State[] = Array.from(root.getElementsByTagName("state")).map((s) => ({
     id: `s${s.getAttribute("id")}`,
@@ -64,11 +65,21 @@ export function parseJff(xml: string): JffDoc {
   const transitions: Transition[] = Array.from(root.getElementsByTagName("transition")).map((t, i) => {
     const base: Transition = { id: `t${i}`, from: `s${text(child(t, "from")).trim()}`, to: `s${text(child(t, "to")).trim()}`, read: text(child(t, "read")) };
     if (mtype === "pda") return { ...base, pop: text(child(t, "pop")), push: text(child(t, "push")) };
+    if (mtype === "tm" && tapes > 1) {
+      // JFLAP writes <read tape="1">, <write tape="1">, <move tape="1">, … for each tape.
+      const onTape = (name: string, k: number) => Array.from(t.getElementsByTagName(name)).find((e) => (e.getAttribute("tape") ?? "1") === String(k));
+      const ops = Array.from({ length: tapes }, (_, j) => ({
+        read: text(onTape("read", j + 1) ?? null),
+        write: text(onTape("write", j + 1) ?? null),
+        move: (text(onTape("move", j + 1) ?? null).trim() || "R") as Move,
+      }));
+      return { ...base, read: ops[0].read, write: ops[0].write, move: ops[0].move, more: ops.slice(1) };
+    }
     if (mtype === "tm") return { ...base, write: text(child(t, "write")), move: (text(child(t, "move")).trim() || "R") as Move };
     if (mtype === "mealy") return { ...base, output: text(child(t, "transout")) };
     return base;
   });
-  return { kind: "machine", machine: { type: mtype, states, transitions } };
+  return { kind: "machine", machine: { type: mtype, states, transitions, ...(tapes > 1 ? { tapes } : {}) } };
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -76,7 +87,10 @@ const tag = (name: string, value: string | undefined) => (value ? `<${name}>${es
 
 export function machineToJff(m: Machine): string {
   const idx = new Map(m.states.map((s, i) => [s.id, i]));
-  const lines = [`<?xml version="1.0" encoding="UTF-8" standalone="no"?><!--Created with Automata Studio.--><structure>`, `\t<type>${TYPE_OUT[m.type]}</type>`, `\t<automaton>`];
+  const lines = [`<?xml version="1.0" encoding="UTF-8" standalone="no"?><!--Created with Automata Studio.--><structure>`, `\t<type>${TYPE_OUT[m.type]}</type>`];
+  const k = tapeCount(m);
+  if (k > 1) lines.push(`\t<tapes>${k}</tapes>`);
+  lines.push(`\t<automaton>`);
   for (const s of m.states) {
     lines.push(`\t\t<state id="${idx.get(s.id)}" name="${esc(s.name)}">`);
     lines.push(`\t\t\t<x>${s.x.toFixed(1)}</x>`, `\t\t\t<y>${s.y.toFixed(1)}</y>`);
@@ -87,6 +101,14 @@ export function machineToJff(m: Machine): string {
   }
   for (const t of m.transitions) {
     const parts = [`<from>${idx.get(t.from)}</from>`, `<to>${idx.get(t.to)}</to>`];
+    if (k > 1) {
+      const unblank = (x: string) => (x === BLANK ? "" : x);
+      const ops = tapeOps(t, k);
+      const tt = (name: string, j: number, v: string) => (v ? `<${name} tape="${j + 1}">${esc(v)}</${name}>` : `<${name} tape="${j + 1}"/>`);
+      ops.forEach((o, j) => parts.push(tt("read", j, unblank(o.read)), tt("write", j, unblank(o.write)), tt("move", j, o.move)));
+      lines.push(`		<transition>${parts.join("")}</transition>`);
+      continue;
+    }
     const read = m.type === "tm" && t.read === BLANK ? "" : t.read;
     parts.push(tag("read", read));
     if (m.type === "pda") parts.push(tag("pop", t.pop), tag("push", t.push));

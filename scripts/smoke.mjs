@@ -196,6 +196,26 @@ await step("pumping lemma: pump it", async () => {
   await page.waitForSelector(".callout.ok");
 });
 
+await step("multi-tape TM", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=aⁿbⁿcⁿ on two tapes");
+  await page.click(".side-tabs >> text=Test");
+  await page.click(".segmented >> text=Step through");
+  await page.fill(".panel-body input.mono", "aabbcc");
+  await page.getByRole("button", { name: "Start", exact: true }).click(); // a state is also named "start"
+  for (let i = 0; i < 4; i++) await page.click("text=Step ▶");
+  await page.waitForSelector(".config .tapes .tape >> nth=1");
+  await shot("17-multitape");
+  await page.click("text=End ⏭");
+  await page.waitForSelector(".verdict.accept");
+  await page.setInputFiles("input[type=file]", new URL("./fixtures/jflap-2tape.jff", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
+  await page.waitForSelector(".tab.on >> text=jflap-2tape");
+  const labels = await page.locator(".elabel").allTextContents();
+  if (!labels.some((l) => l.includes("□ → a, R"))) throw new Error("tape-2 labels missing: " + labels.join(" / "));
+  const tapes = await page.locator(".tape-count select").inputValue();
+  if (tapes !== "2") throw new Error("expected 2 tapes, got " + tapes);
+});
+
 await step("dark mode", async () => {
   await page.click("button[title=Theme]");
   await shot("13-dark");

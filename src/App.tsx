@@ -7,7 +7,7 @@ import { PumpingView } from "./components/PumpingView";
 import { TestPanel } from "./components/TestPanel";
 import { grammarToJff, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
-import type { Machine, MachineType } from "./core/types";
+import { setTapeCount, tapeCount, type Machine, type MachineType } from "./core/types";
 import { EXAMPLES, type Example } from "./examples";
 import { download, exportPng, serializeCanvas } from "./exportImage";
 import { decodeShare, encodeShare, machineDoc, newMachineDoc, textDoc, TYPE_NAMES, useAppState, type Doc, type MachineDoc } from "./store";
@@ -268,6 +268,17 @@ export default function App() {
               <div className="canvas-area">
                 <div className="canvas-title">
                   <span>{TYPE_NAMES[mdoc.machine.type]}</span>
+                  {mdoc.machine.type === "tm" && (
+                    <label className="tape-count" title="Number of tapes. The input starts on tape 1; the others start blank.">
+                      <select value={tapeCount(mdoc.machine)} onChange={(e) => dispatch({ type: "edit", id: mdoc.id, machine: setTapeCount(mdoc.machine, Number(e.target.value)) })}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <option key={n} value={n}>
+                            {n} {n === 1 ? "tape" : "tapes"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {mdoc.machine.notes && <span className="muted"> · {mdoc.machine.notes}</span>}
                 </div>
                 {mdoc.walkthrough && <WalkthroughBar doc={mdoc} onClose={() => dispatch({ type: "walkthrough", id: mdoc.id })} key={mdoc.id + "-wt"} canvasRef={canvasRef} setHighlight={setHighlight} highlight={highlight} tool={tool} dispatch={dispatch} />}
@@ -436,6 +447,14 @@ function NewDialog({ onPick }: { onPick(d: Doc): void }) {
     { label: "Finite Automaton", desc: "DFA, NFA or ε-NFA", make: () => newMachineDoc("fa") },
     { label: "Pushdown Automaton", desc: "Nondeterministic, with a stack", make: () => newMachineDoc("pda") },
     { label: "Turing Machine", desc: "Single tape, L / R / S moves", make: () => newMachineDoc("tm") },
+    {
+      label: "Multi-tape Turing Machine",
+      desc: "2–5 tapes, each with its own head",
+      make: () => {
+        const d = newMachineDoc("tm");
+        return { ...d, title: "Untitled 2-tape Turing Machine", machine: setTapeCount(d.machine, 2) };
+      },
+    },
     { label: "Mealy Machine", desc: "Output on transitions", make: () => newMachineDoc("mealy") },
     { label: "Moore Machine", desc: "Output on states", make: () => newMachineDoc("moore") },
     { label: "Grammar", desc: "CFG: derivations, CYK, LL(1), SLR(1), CNF", make: () => textDoc("grammar", "S -> aSb | ε", "Untitled grammar") },
@@ -549,6 +568,9 @@ function HelpDialog() {
         </li>
         <li>
           <em>Grammar → Build LL(1) / SLR(1) Parse Table</em> are the <strong>LL(1)</strong> and <strong>SLR(1)</strong> tools in a grammar tab. <em>Convert → Convert PDA to Grammar</em> is in a PDA's <strong>Convert</strong> panel and works on any PDA, not only ones in JFLAP's special form.
+        </li>
+        <li>
+          <em>Multi-Tape Turing Machine</em> is <strong>New → Multi-tape Turing Machine</strong>, or change the number of tapes on any Turing machine from the menu next to its title.
         </li>
         <li>
           <em>Regular / Context-Free Pumping Lemma</em> is <strong>New → Pumping Lemma</strong>. You can play either side, and afterwards it tells you whether your choice could have been beaten.

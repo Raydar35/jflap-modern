@@ -216,11 +216,16 @@ function ConfigView({ c, machine, names, input }: { c: Config; machine: Machine;
     <div className={`config ${c.status}`}>
       <span className="pill">{names.get(c.state)}</span>
       {machine.type === "tm" ? (
-        <div className="tape small">
-          {c.tape.map((ch, i) => (
-            <span key={i} className={`cell${i === c.head ? " head" : ""}`}>
-              {ch}
-            </span>
+        <div className="tapes">
+          {[{ tape: c.tape, head: c.head }, ...(c.more ?? [])].map((t, j) => (
+            <div key={j} className="tape small">
+              {c.more && <span className="tape-n">{j + 1}</span>}
+              {t.tape.map((ch, i) => (
+                <span key={i} className={`cell${i === t.head ? " head" : ""}`}>
+                  {ch}
+                </span>
+              ))}
+            </div>
           ))}
         </div>
       ) : (
@@ -265,8 +270,9 @@ function whyRejected(c: Config, m: Machine, input: string, names: Map<string, st
       : "The search was stopped because it grew too large (e.g. ε-transitions that keep pushing onto the stack).";
   }
   if (m.type === "tm") {
-    const under = c.tape[c.head] ?? BLANK;
-    return `Halted in ${q}, reading '${under}': there is no transition for that, and ${q} is not an accepting state.`;
+    const unders = [{ tape: c.tape, head: c.head }, ...(c.more ?? [])].map((t) => `'${t.tape[t.head] ?? BLANK}'`);
+    const reading = unders.length > 1 ? `reading ${unders.join(", ")} on tapes 1–${unders.length}` : `reading ${unders[0]}`;
+    return `Halted in ${q}, ${reading}: there is no transition for that, and ${q} is not an accepting state.`;
   }
   const read = input.slice(0, c.pos) || "ε";
   if (c.pos < input.length) {

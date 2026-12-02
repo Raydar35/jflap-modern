@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { cyk, parseGrammar } from "./grammar";
 import { slr, slrParse } from "./lr";
 import { pdaToGrammar } from "./pdaToCfg";
+import { machineToJff } from "./jff";
+import { setTapeCount, transitionLabel } from "./types";
 import { allSplits, breakingI, defenderSplit, pump, PUMP_LANGUAGES, splitError, survivingSplits } from "./pumping";
 import { quickRun, type PdaAcceptance } from "./sim";
 import type { Machine } from "./types";
@@ -123,5 +125,30 @@ describe("SLR(1)", () => {
   });
   it("reports conflicts for an ambiguous grammar", () => {
     expect(slr(parseGrammar("E -> E + E | a")).conflicts).toBeGreaterThan(0);
+  });
+});
+
+describe("multi-tape Turing machines", () => {
+  const m = EXAMPLES.find((e) => e.title.startsWith("aⁿbⁿcⁿ on two tapes"))!.machine!;
+  const inL = (w: string) => /^a*b*c*$/.test(w) && w.split("a").length === w.split("b").length && w.split("b").length === w.split("c").length;
+  it("decides aⁿbⁿcⁿ with two tapes", () => {
+    for (const w of strings(["a", "b", "c"], 7)) expect([w, quickRun(m, w).verdict]).toEqual([w, inL(w) ? "accept" : "reject"]);
+  });
+  it("labels each tape", () => {
+    expect(transitionLabel(m.transitions[0], "tm")).toBe("a → a, R | □ → a, R");
+  });
+  it("exports JFLAP's multi-tape .jff format", () => {
+    // Parsing needs DOMParser, so the import side is covered by the browser smoke test.
+    const xml = machineToJff(m);
+    expect(xml).toContain("<tapes>2</tapes>");
+    expect(xml).toContain('<read tape="2"/>');
+    expect(xml).toContain('<write tape="2">a</write>');
+  });
+  it("changes the tape count without breaking the machine", () => {
+    const three = setTapeCount(m, 3);
+    expect(three.transitions[0].more).toHaveLength(2);
+    expect(quickRun(three, "aabbcc").verdict).toBe("accept");
+    const one = setTapeCount(three, 1);
+    expect(one.transitions[0].more).toBeUndefined();
   });
 });
