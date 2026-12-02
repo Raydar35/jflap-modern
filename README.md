@@ -20,6 +20,14 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 - PDA acceptance by final state, empty stack, or either.
 - **Multi-tape Turing machines:** choose 1 to 5 tapes from the canvas header. Each transition has one read / write / move row per tape. Every tape is shown while stepping, and the input starts on tape 1.
 
+**Exercises with automatic checking** (Exercises in the top bar). 17 exercises cover DFAs, NFAs, regular expressions, PDAs, Turing machines and grammars. Build your answer and press *Check my answer*. If it's wrong, you get the **shortest string** where your answer and the language disagree.
+- Regular-language exercises are checked *exactly*, by an equivalence check against a reference answer.
+- PDA, TM and grammar exercises are tested on every string up to a length bound, since equivalence is undecidable there.
+
+Solved exercises are remembered in the browser.
+
+![Exercise feedback](docs/exercise.png)
+
 **Inspect:** shows whether the machine is a DFA, and if not, exactly which states or transitions make it nondeterministic. It also lists missing transitions and unreachable states, and hovering an item highlights it on the canvas.
 
 **Conversions** (results open in new tabs so you can compare)
@@ -81,9 +89,9 @@ npm test           # unit tests for all the algorithms
 npm run build      # static site in dist/
 ```
 
-`npm run smoke` drives the running dev server in a headless Chromium-based browser (it uses an installed Edge or Chrome) and clicks through the main features.
+`npm run smoke` drives the running dev server in a headless Chromium-based browser (it uses an installed Edge or Chrome) and clicks through the main features, including a deliberately corrupted tab to check that a crash stays inside that tab.
 
-Pushing to `main` runs the tests and deploys to GitHub Pages through `.github/workflows/deploy.yml`. To turn that on, set Settings → Pages → Source to **GitHub Actions**.
+Every push and pull request runs the unit tests and the browser smoke test (headless Chrome against the production build) in GitHub Actions. Pushes to `main` then deploy to GitHub Pages through `.github/workflows/deploy.yml`. To turn that on, set Settings → Pages → Source to **GitHub Actions**.
 
 ## How it's organized
 
@@ -98,6 +106,7 @@ src/core/        pure TypeScript, no UI. Everything here is unit-tested.
   lr.ts          LR(0) item sets, SLR(1) table and shift-reduce parser
   pdaToCfg.ts    PDA → CFG (normalization + triple construction)
   pumping.ts     pumping lemma languages, splits and both computer strategies
+  exercises.ts   practice exercises and the answer checker
   jff.ts         JFLAP .jff import/export
   layout.ts      automatic layout for generated machines
 src/components/  React UI: SVG canvas editor, test / inspect / convert panels,

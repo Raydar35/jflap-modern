@@ -20,8 +20,9 @@ const executablePath = candidates.find((p) => fs.existsSync(p));
 const browser = await chromium.launch({ executablePath, headless: true });
 const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
 const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+let expectingCrash = false; // set while a step deliberately breaks a tab
+page.on("pageerror", (e) => expectingCrash || errors.push(String(e)));
+page.on("console", (m) => m.type() === "error" && !expectingCrash && errors.push(m.text()));
 const shot = async (name) => {
   await page.waitForTimeout(350); // let CSS transitions settle
   await page.screenshot({ path: path.join(outDir, `${name}.png`) });
@@ -214,6 +215,52 @@ await step("multi-tape TM", async () => {
   if (!labels.some((l) => l.includes("□ → a, R"))) throw new Error("tape-2 labels missing: " + labels.join(" / "));
   const tapes = await page.locator(".tape-count select").inputValue();
   if (tapes !== "2") throw new Error("expected 2 tapes, got " + tapes);
+});
+
+await step("exercise: regex with automatic checking", async () => {
+  await page.click(".topbar >> text=Exercises");
+  await page.click(".card >> text=At most one b");
+  await page.waitForSelector(".exercise-bar");
+  await page.fill(".regex-input", "a*ba*");
+  await page.click("text=Check my answer");
+  await page.waitForSelector(".exercise-result.bad >> text=rejects ε");
+  await shot("18-exercise-wrong");
+  await page.fill(".regex-input", "a*(ε+b)a*");
+  await page.click("text=Check my answer");
+  await page.waitForSelector(".exercise-result.ok");
+  await page.click(".topbar >> text=Exercises");
+  await page.waitForSelector(".ex-card.solved >> text=At most one b");
+  await page.keyboard.press("Escape");
+  await page.click(".modal-close").catch(() => {});
+});
+
+await step("exercise: DFA must be deterministic", async () => {
+  await page.click(".topbar >> text=Exercises");
+  await page.click(".card >> text=Even number of a's");
+  await page.click(".exercise-bar >> text=Check my answer");
+  await page.waitForSelector(".exercise-result.bad >> text=Add some states first");
+  if ((await page.locator(".exercise-bar").count()) !== 1) throw new Error("expected exactly one exercise banner");
+});
+
+await step("a crash stays inside its tab", async () => {
+  expectingCrash = true;
+  // A corrupted saved machine (no states array).
+  await page.evaluate(() => {
+    const broken = {
+      docs: [
+        { id: "ok", kind: "regex", title: "Fine", text: "ab*" },
+        { id: "bad", kind: "machine", title: "Broken", past: [], future: [], machine: { type: "fa", transitions: [] } },
+      ],
+      active: "bad",
+    };
+    localStorage.setItem("automata-studio:v1", JSON.stringify(broken));
+  });
+  await page.reload();
+  await page.waitForSelector(".crash");
+  await shot("19-crash");
+  await page.getByRole("button", { name: "Close this tab" }).click();
+  await page.waitForSelector(".regex-input");
+  expectingCrash = false;
 });
 
 await step("dark mode", async () => {

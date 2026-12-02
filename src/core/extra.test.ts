@@ -3,6 +3,9 @@ import { cyk, parseGrammar } from "./grammar";
 import { slr, slrParse } from "./lr";
 import { pdaToGrammar } from "./pdaToCfg";
 import { machineToJff } from "./jff";
+import { checkExercise, EXERCISES, exerciseById } from "./exercises";
+import { nfaToDfa } from "./fa";
+import { parseRegex, regexToNFA } from "./regex";
 import { setTapeCount, transitionLabel } from "./types";
 import { allSplits, breakingI, defenderSplit, pump, PUMP_LANGUAGES, splitError, survivingSplits } from "./pumping";
 import { quickRun, type PdaAcceptance } from "./sim";
@@ -150,5 +153,52 @@ describe("multi-tape Turing machines", () => {
     expect(quickRun(three, "aabbcc").verdict).toBe("accept");
     const one = setTapeCount(three, 1);
     expect(one.transitions[0].more).toBeUndefined();
+  });
+});
+
+describe("exercises", () => {
+  it("every regular exercise accepts its own reference answer and rejects an empty attempt", () => {
+    for (const ex of EXERCISES.filter((e) => e.answer)) {
+      const ref = ex.kind === "regex" ? ex.answer! : nfaToDfa(regexToNFA(parseRegex(ex.answer!))).dfa;
+      expect([ex.id, checkExercise(ex, ref).ok]).toEqual([ex.id, true]);
+      expect(checkExercise(ex, ex.kind === "regex" ? "∅" : { type: "fa", states: [], transitions: [] }).ok).toBe(false);
+    }
+  });
+
+  it("gives the shortest counterexample", () => {
+    const ex = exerciseById("re-one-b")!;
+    const r = checkExercise(ex, "a*ba*");
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.witness).toBe("");
+      expect(r.message).toMatch(/rejects ε/);
+    }
+    const r2 = checkExercise(ex, "(a+b)*");
+    if (!r2.ok) expect(r2.witness).toBe("bb");
+  });
+
+  it("insists on determinism for DFA exercises", () => {
+    const nfa = regexToNFA(parseRegex("(b*ab*a)*b*"));
+    const r = checkExercise(exerciseById("dfa-even-a")!, nfa);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/nondeterministic/);
+  });
+
+  it("tests grammars on every short string", () => {
+    expect(checkExercise(exerciseById("cfg-pal")!, "S -> aSa | bSb | a | b | ε").ok).toBe(true);
+    const r = checkExercise(exerciseById("cfg-pal")!, "S -> aSa | bSb | ε");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.witness).toBe("a");
+    expect(checkExercise(exerciseById("cfg-anbm")!, "S -> aSb | Sb | ε").ok).toBe(true);
+    expect(checkExercise(exerciseById("cfg-equal")!, "S -> aSbS | bSaS | ε").ok).toBe(true);
+  });
+
+  it("tests PDAs and TMs on every short string", () => {
+    const anbn = EXAMPLES.find((e) => e.title.startsWith("aⁿbⁿ") && e.machine?.type === "pda")!.machine!;
+    const r = checkExercise(exerciseById("pda-anb2n")!, anbn);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.witness).toBe("ab");
+    const tm = EXAMPLES.find((e) => e.machine?.type === "tm" && e.title.startsWith("aⁿbⁿ") && !e.machine.tapes)!.machine!;
+    expect(checkExercise(exerciseById("tm-anbn")!, tm).ok).toBe(true);
   });
 });

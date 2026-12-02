@@ -4,6 +4,8 @@ import { Canvas, type CanvasHandle, type Highlight, type Tool } from "./componen
 import { GrammarView } from "./components/GrammarView";
 import { RegexView } from "./components/RegexView";
 import { PumpingView } from "./components/PumpingView";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ExerciseBar, ExercisesDialog, newExerciseDoc } from "./components/Exercises";
 import { TestPanel } from "./components/TestPanel";
 import { grammarToJff, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
@@ -13,7 +15,7 @@ import { download, exportPng, serializeCanvas } from "./exportImage";
 import { decodeShare, encodeShare, machineDoc, newMachineDoc, textDoc, TYPE_NAMES, useAppState, type Doc, type MachineDoc } from "./store";
 
 type Panel = "test" | "inspect" | "convert";
-type Modal = "new" | "examples" | "help" | null;
+type Modal = "new" | "examples" | "exercises" | "help" | null;
 
 const SHORT: Record<MachineType, string> = { fa: "FA", pda: "PDA", tm: "TM", mealy: "Mealy", moore: "Moore" };
 
@@ -160,6 +162,7 @@ export default function App() {
           <button onClick={() => setModal("new")}>New</button>
           <button onClick={() => fileRef.current?.click()}>Open</button>
           <button onClick={() => setModal("examples")}>Examples</button>
+          <button onClick={() => setModal("exercises")}>Exercises</button>
           <span className="sep" />
           <button onClick={saveJff} disabled={!doc} title="Save in JFLAP's .jff format">
             Save .jff
@@ -227,7 +230,7 @@ export default function App() {
       </div>
 
       <main
-        className="workspace"
+        className="workspace-col"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -235,7 +238,14 @@ export default function App() {
           if (f) importFile(f);
         }}
       >
-        {!doc && <Welcome onNew={() => setModal("new")} onExamples={() => setModal("examples")} onOpen={() => fileRef.current?.click()} />}
+        {doc?.exercise && <ExerciseBar key={`exercise-${doc.id}`} doc={doc} />}
+        <ErrorBoundary
+          key={`view-${doc?.id ?? "none"}`}
+          onUndo={mdoc ? () => dispatch({ type: "undo", id: mdoc.id }) : undefined}
+          onClose={doc ? () => dispatch({ type: "close", id: doc.id }) : undefined}
+        >
+        <div className="workspace">
+        {!doc && <Welcome onNew={() => setModal("new")} onExamples={() => setModal("examples")} onExercises={() => setModal("exercises")} onOpen={() => fileRef.current?.click()} />}
 
         {mdoc && (
           <>
@@ -317,6 +327,8 @@ export default function App() {
         {doc?.kind === "grammar" && <GrammarView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} openDoc={openDoc} />}
         {doc?.kind === "pumping" && <PumpingView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} />}
         {doc?.kind === "regex" && <RegexView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} openDoc={openDoc} />}
+        </div>
+        </ErrorBoundary>
       </main>
 
       {modal && (
@@ -331,6 +343,14 @@ export default function App() {
               />
             )}
             {modal === "examples" && <ExamplesDialog onPick={openExample} />}
+            {modal === "exercises" && (
+              <ExercisesDialog
+                onPick={(ex) => {
+                  openDoc(newExerciseDoc(ex));
+                  setModal(null);
+                }}
+              />
+            )}
             {modal === "help" && <HelpDialog />}
             <button className="modal-close" onClick={() => setModal(null)} aria-label="Close">
               ×
@@ -421,7 +441,7 @@ function WalkthroughBar({
 
 // ---------------------------------------------------------------- dialogs
 
-function Welcome({ onNew, onExamples, onOpen }: { onNew(): void; onExamples(): void; onOpen(): void }) {
+function Welcome({ onNew, onExamples, onExercises, onOpen }: { onNew(): void; onExamples(): void; onExercises(): void; onOpen(): void }) {
   return (
     <div className="welcome">
       <h1>Automata Studio</h1>
@@ -432,6 +452,9 @@ function Welcome({ onNew, onExamples, onOpen }: { onNew(): void; onExamples(): v
         </button>
         <button className="big" onClick={onExamples}>
           Browse examples
+        </button>
+        <button className="big" onClick={onExercises}>
+          Practice exercises
         </button>
         <button className="big" onClick={onOpen}>
           Open a .jff file
@@ -568,6 +591,9 @@ function HelpDialog() {
         </li>
         <li>
           <em>Grammar → Build LL(1) / SLR(1) Parse Table</em> are the <strong>LL(1)</strong> and <strong>SLR(1)</strong> tools in a grammar tab. <em>Convert → Convert PDA to Grammar</em> is in a PDA's <strong>Convert</strong> panel and works on any PDA, not only ones in JFLAP's special form.
+        </li>
+        <li>
+          <strong>Exercises</strong> (top bar) has no JFLAP equivalent: build the answer, press <em>Check my answer</em>, and get the shortest string where it goes wrong.
         </li>
         <li>
           <em>Multi-Tape Turing Machine</em> is <strong>New → Multi-tape Turing Machine</strong>, or change the number of tapes on any Turing machine from the menu next to its title.

@@ -12,6 +12,8 @@ export interface Walkthrough {
 interface Base {
   id: string;
   title: string;
+  /** Set when this tab is an attempt at a practice exercise (see core/exercises.ts). */
+  exercise?: string;
 }
 export interface MachineDoc extends Base {
   kind: "machine";
