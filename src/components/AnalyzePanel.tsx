@@ -5,7 +5,8 @@ import { pdaToGrammar, type PdaToCfgResult } from "../core/pdaToCfg";
 import type { PdaAcceptance } from "../core/sim";
 import { parseRegex, regexToNFA } from "../core/regex";
 import { inputAlphabet, tapeCount, tapeOps, type Machine } from "../core/types";
-import { machineDoc, textDoc, type Doc, type MachineDoc, type Walkthrough } from "../store";
+import { machineDoc, subsetDoc, textDoc, type Doc, type MachineDoc, type Walkthrough } from "../store";
+import { practiceSetup, startProgress } from "../core/subsetPractice";
 import type { Highlight } from "./Canvas";
 import { RING_COLORS } from "./geometry";
 
@@ -254,6 +255,13 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
         <>
           <Section title="Determinize & minimize">
             <Action label="NFA → DFA" note="Subset construction, with a step-by-step walkthrough." onClick={toDfa} disabled={!!a?.deterministic} disabledNote="Already a DFA." />
+            <Action
+              label="Practice NFA → DFA yourself"
+              note="You fill in the subset construction table; every step is checked and mistakes are explained."
+              onClick={guard(() => openDoc(subsetDoc(m, `${doc.title} → DFA (practice)`, startProgress(practiceSetup(m)))))}
+              disabled={!!a?.deterministic}
+              disabledNote="Already a DFA: try it on an NFA."
+            />
             <Action label="Minimize DFA" note="Merges equivalent states (partition refinement)." onClick={minimize} disabled={!a?.deterministic} disabledNote="Needs a DFA. Convert NFA → DFA first." />
             {rounds && (
               <div className="rounds">

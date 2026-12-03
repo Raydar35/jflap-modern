@@ -1668,3 +1668,101 @@ button.link {
   color: var(--ok);
   font-weight: 600;
 }
+
+/* ------------------------------------------------------------ subset construction practice */
+.subset-practice {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(340px, 460px) 1fr;
+  min-height: 0;
+}
+.sp-panel {
+  padding: 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid var(--border);
+}
+.sp-panel h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.sp-panel p {
+  margin: 0;
+}
+.sp-progress {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.sp-table td.sp-sel {
+  background: var(--accent-soft);
+}
+.sp-done {
+  color: var(--ok);
+}
+.sp-cell {
+  min-width: 34px;
+  padding: 2px 8px;
+  font-family: var(--mono);
+}
+.sp-cell.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.sp-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.sp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sp-chip {
+  font-family: var(--mono);
+  border-radius: 999px;
+  padding: 3px 12px;
+}
+.sp-chip.on {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--on-accent);
+}
+.sp-why {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+}
+.sp-canvases {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  min-height: 0;
+  min-width: 0;
+}
+.sp-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sp-canvas + .sp-canvas {
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .subset-practice {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 70vh;
+    overflow-y: auto;
+  }
+  .sp-panel {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    overflow: visible;
+  }
+}

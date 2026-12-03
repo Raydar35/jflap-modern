@@ -263,6 +263,23 @@ await step("a crash stays inside its tab", async () => {
   expectingCrash = false;
 });
 
+await step("practice NFA → DFA", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Ends in abb");
+  await page.click(".side-tabs >> text=Convert");
+  await page.click("text=Practice NFA → DFA yourself");
+  await page.waitForSelector(".subset-practice");
+  // First cell: from {q0} on 'a'. A wrong answer ({q0} only) gets an explanation.
+  await page.click(".sp-chip >> text=q0");
+  await page.click(".sp-editor >> text=/^Check/");
+  await page.waitForSelector(".callout.warn >> text=q1 is missing");
+  await shot("20-practice-wrong");
+  await page.click(".sp-chip >> text=q1");
+  await page.click(".sp-editor >> text=/^Check/");
+  await page.waitForSelector(".callout.ok >> text=new DFA state");
+  await page.waitForSelector(".sp-table tr >> nth=2");
+});
+
 await step("dark mode", async () => {
   await page.click("button[title=Theme]");
   await shot("13-dark");

@@ -35,9 +35,9 @@ export function splitMultiChar(m: Machine): Machine {
   return { ...m, states, transitions };
 }
 
-type NDelta = Map<string, Map<string, Set<string>>>;
+export type NDelta = Map<string, Map<string, Set<string>>>;
 
-function nfaDelta(m: Machine): NDelta {
+export function nfaDelta(m: Machine): NDelta {
   const d: NDelta = new Map(m.states.map((s) => [s.id, new Map()]));
   for (const t of m.transitions) {
     const row = d.get(t.from)!;

@@ -2,6 +2,8 @@
 
 A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning automata theory. You build machines by drawing them, step through inputs, and watch conversions happen one step at a time. There's nothing to install: it's a static web app.
 
+**Try it in your browser: https://sebaasr.github.io/jflap-modern/**
+
 ![Stepping through an NFA](docs/simulate.png)
 
 ## What it does
@@ -32,6 +34,7 @@ Solved exercises are remembered in the browser.
 
 **Conversions** (results open in new tabs so you can compare)
 - NFA → DFA with a **step-by-step walkthrough** of the subset construction
+- **Practice the subset construction yourself:** fill in the table one cell at a time. Each answer is checked, and a mistake is explained state by state, following ε-paths ("q3 is missing: q1 --b--> q2 --ε--> q3").
 - DFA minimization; hover each refinement round to color the original states by block
 - Add a trap state, remove ε-transitions, complement, and intersection / union / difference of two FAs
 - FA → regular expression (state elimination, shown state by state)
@@ -64,6 +67,8 @@ After each round it checks *every* legal split of the string, so it can tell you
 - Opens and saves **JFLAP `.jff` files** (FA, PDA, TM including multi-tape, Mealy, Moore, grammar, regex), so work moves between the two tools. You can also drag a file onto the page.
 - Export to PNG or SVG, or copy a **share link** that has the whole machine encoded in the URL.
 - Everything autosaves in the browser.
+
+The reasoning behind these choices, including what was left out on purpose, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Coming from JFLAP
 
@@ -120,3 +125,7 @@ The simulator treats every machine as a search over configurations, which is how
 
 - The original [JFLAP](https://www.jflap.org/) by Susan Rodger and her students at Duke, which this project reimagines.
 - The automatic layout (BFS layers from the start state) and the self-loop / opposite-edge curve geometry are adapted from Mans Hulden's [bimachine-learning-jsdemo](https://mhulden.github.io/bimachine-learning-jsdemo/) (`draw.js`). See `src/core/layout.ts` and `src/components/geometry.ts`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

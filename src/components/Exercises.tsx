@@ -72,7 +72,7 @@ export function ExerciseBar({ doc }: { doc: Doc }) {
   const [result, setResult] = useState<CheckResult | null>(null);
   const [hint, setHint] = useState(false);
   const [open, setOpen] = useState(true);
-  const work = doc.kind === "machine" ? doc.machine : doc.kind === "pumping" ? null : doc.text;
+  const work = doc.kind === "machine" ? doc.machine : doc.kind === "grammar" || doc.kind === "regex" ? doc.text : null;
   // A stale verdict is misleading: clear it as soon as the work changes.
   useEffect(() => setResult(null), [work]);
   if (!ex || work === null) return null;

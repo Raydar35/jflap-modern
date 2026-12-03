@@ -2,6 +2,7 @@
 // Documents are persisted to localStorage so a refresh never loses work.
 
 import { useEffect, useReducer } from "react";
+import type { PracticeProgress } from "./core/subsetPractice";
 import { emptyMachine, uid, type Machine, type MachineType } from "./core/types";
 
 export interface Walkthrough {
@@ -26,7 +27,13 @@ export interface TextDoc extends Base {
   kind: "grammar" | "regex" | "pumping";
   text: string;
 }
-export type Doc = MachineDoc | TextDoc;
+/** Interactive NFA → DFA practice (see core/subsetPractice.ts). */
+export interface SubsetDoc extends Base {
+  kind: "subset";
+  nfa: Machine;
+  progress: PracticeProgress;
+}
+export type Doc = MachineDoc | TextDoc | SubsetDoc;
 
 export interface AppState {
   docs: Doc[];
@@ -45,7 +52,8 @@ export type Action =
   | { type: "undo"; id: string }
   | { type: "redo"; id: string }
   | { type: "text"; id: string; text: string }
-  | { type: "walkthrough"; id: string; walkthrough?: Walkthrough };
+  | { type: "walkthrough"; id: string; walkthrough?: Walkthrough }
+  | { type: "subset"; id: string; progress: PracticeProgress };
 
 const HISTORY = 100;
 
@@ -83,14 +91,19 @@ function reducer(state: AppState, a: Action): AppState {
         return { ...d, machine: d.future[0], future: d.future.slice(1), past: [...d.past, d.machine] };
       });
     case "text":
-      return mapDoc(a.id, (d) => (d.kind !== "machine" ? { ...d, text: a.text } : d));
+      return mapDoc(a.id, (d) => (d.kind === "grammar" || d.kind === "regex" || d.kind === "pumping" ? { ...d, text: a.text } : d));
     case "walkthrough":
       return mapDoc(a.id, (d) => (d.kind === "machine" ? { ...d, walkthrough: a.walkthrough } : d));
+    case "subset":
+      return mapDoc(a.id, (d) => (d.kind === "subset" ? { ...d, progress: a.progress } : d));
   }
 }
 
 export function machineDoc(machine: Machine, title: string, walkthrough?: Walkthrough): MachineDoc {
   return { id: uid("doc"), kind: "machine", title, machine, past: [], future: [], walkthrough };
+}
+export function subsetDoc(nfa: Machine, title: string, progress: PracticeProgress): SubsetDoc {
+  return { id: uid("doc"), kind: "subset", title, nfa, progress };
 }
 export function textDoc(kind: TextDoc["kind"], text: string, title: string): TextDoc {
   return { id: uid("doc"), kind, title, text };
@@ -153,7 +166,9 @@ function fromB64Url(s: string) {
 }
 
 export async function encodeShare(doc: Doc): Promise<string> {
-  const payload = doc.kind === "machine" ? { kind: doc.kind, title: doc.title, machine: doc.machine } : { kind: doc.kind, title: doc.title, text: doc.text };
+  // A practice session is shared as its NFA, so the recipient can start their own.
+  const payload =
+    doc.kind === "machine" ? { kind: doc.kind, title: doc.title, machine: doc.machine } : doc.kind === "subset" ? { kind: "machine", title: doc.title, machine: doc.nfa } : { kind: doc.kind, title: doc.title, text: doc.text };
   const stream = new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return toB64Url(new Uint8Array(await new Response(stream).arrayBuffer()));
 }

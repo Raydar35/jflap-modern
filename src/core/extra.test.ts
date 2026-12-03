@@ -4,7 +4,8 @@ import { slr, slrParse } from "./lr";
 import { pdaToGrammar } from "./pdaToCfg";
 import { machineToJff } from "./jff";
 import { checkExercise, EXERCISES, exerciseById } from "./exercises";
-import { nfaToDfa } from "./fa";
+import { compareFA, nfaToDfa } from "./fa";
+import { checkCell, checkFinals, expectedFinals, expectedTarget, partialDfa, practiceSetup, startProgress, tableComplete } from "./subsetPractice";
 import { parseRegex, regexToNFA } from "./regex";
 import { setTapeCount, transitionLabel } from "./types";
 import { allSplits, breakingI, defenderSplit, pump, PUMP_LANGUAGES, splitError, survivingSplits } from "./pumping";
@@ -200,5 +201,57 @@ describe("exercises", () => {
     if (!r.ok) expect(r.witness).toBe("ab");
     const tm = EXAMPLES.find((e) => e.machine?.type === "tm" && e.title.startsWith("aⁿbⁿ") && !e.machine.tapes)!.machine!;
     expect(checkExercise(exerciseById("tm-anbn")!, tm).ok).toBe(true);
+  });
+});
+
+describe("interactive subset construction", () => {
+  const solve = (m: Machine) => {
+    const s = practiceSetup(m);
+    let p = startProgress(s);
+    for (let i = 0; i < p.rows.length; i++)
+      for (const a of s.alphabet) {
+        const r = checkCell(s, p, i, a, expectedTarget(s, p.rows[i], a));
+        expect(r.result.ok).toBe(true);
+        p = r.progress;
+      }
+    expect(tableComplete(s, p)).toBe(true);
+    const f = checkFinals(s, p, expectedFinals(s, p));
+    expect(f.ok).toBe(true);
+    return { s, p: f.progress };
+  };
+
+  it("a fully solved table is the same DFA as the automatic conversion", () => {
+    for (const ex of EXAMPLES.filter((e) => e.machine?.type === "fa")) {
+      const { s, p } = solve(ex.machine!);
+      const dfa = partialDfa(s, p);
+      expect(dfa.states.length).toBe(nfaToDfa(ex.machine!).dfa.states.length);
+      expect(compareFA(dfa, ex.machine!).equal).toBe(true);
+    }
+  });
+
+  it("explains a wrong answer state by state, following ε-moves", () => {
+    const eps = EXAMPLES.find((e) => e.machine?.type === "fa" && e.machine.transitions.some((t) => t.read === ""))!.machine!;
+    const s = practiceSetup(eps);
+    const p = startProgress(s);
+    const a = s.alphabet[0];
+    const want = expectedTarget(s, p.rows[0], a);
+    const r = checkCell(s, p, 0, a, want.slice(1));
+    expect(r.result.ok).toBe(false);
+    if (!r.result.ok) {
+      expect(r.result.missing.map((x) => x.state)).toEqual([want[0]]);
+      expect(r.result.missing[0].how).toMatch(/-->/);
+    }
+    expect(r.progress.mistakes).toBe(1);
+    const extra = checkCell(s, p, 0, a, [...want, ...s.order.filter((q) => !want.includes(q)).slice(0, 1)]);
+    if (!extra.result.ok) expect(extra.result.extra).toHaveLength(1);
+  });
+
+  it("rejects wrong accepting states", () => {
+    const { s } = solve(EXAMPLES.find((e) => e.title === "Ends in abb")!.machine!);
+    let p = startProgress(s);
+    for (let i = 0; i < p.rows.length; i++) for (const a of s.alphabet) p = checkCell(s, p, i, a, expectedTarget(s, p.rows[i], a)).progress;
+    const r = checkFinals(s, p, new Set([0]));
+    expect(r.ok).toBe(false);
+    expect(r.wrong).toContain(0);
   });
 });

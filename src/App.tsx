@@ -4,6 +4,8 @@ import { Canvas, type CanvasHandle, type Highlight, type Tool } from "./componen
 import { GrammarView } from "./components/GrammarView";
 import { RegexView } from "./components/RegexView";
 import { PumpingView } from "./components/PumpingView";
+import { SubsetPracticeView } from "./components/SubsetPractice";
+import { partialDfa, practiceSetup } from "./core/subsetPractice";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ExerciseBar, ExercisesDialog, newExerciseDoc } from "./components/Exercises";
 import { TestPanel } from "./components/TestPanel";
@@ -123,6 +125,7 @@ export default function App() {
         notify((e as Error).message);
       }
     } else if (doc.kind === "pumping") notify("Pumping lemma games aren't saved as files. Use a share link instead.");
+    else if (doc.kind === "subset") download(`${name}.jff`, machineToJff(partialDfa(practiceSetup(doc.nfa), doc.progress)), "application/xml");
     else download(`${name}.jff`, `<?xml version="1.0" encoding="UTF-8" standalone="no"?><structure><type>re</type><expression>${doc.text.replace(/ε/g, "!")}</expression></structure>`, "application/xml");
   };
 
@@ -201,7 +204,7 @@ export default function App() {
       <div className="tabs">
         {state.docs.map((d) => (
           <div key={d.id} className={`tab${d.id === state.active ? " on" : ""}`} onClick={() => dispatch({ type: "activate", id: d.id })}>
-            <span className="tab-kind">{d.kind === "machine" ? SHORT[d.machine.type] : d.kind === "grammar" ? "CFG" : d.kind === "pumping" ? "PL" : "RE"}</span>
+            <span className="tab-kind">{d.kind === "machine" ? SHORT[d.machine.type] : d.kind === "grammar" ? "CFG" : d.kind === "pumping" ? "PL" : d.kind === "subset" ? "NFA→DFA" : "RE"}</span>
             <span
               className="tab-title"
               onDoubleClick={() => {
@@ -325,6 +328,7 @@ export default function App() {
         )}
 
         {doc?.kind === "grammar" && <GrammarView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} openDoc={openDoc} />}
+        {doc?.kind === "subset" && <SubsetPracticeView key={doc.id} doc={doc} setProgress={(p) => dispatch({ type: "subset", id: doc.id, progress: p })} openDoc={openDoc} />}
         {doc?.kind === "pumping" && <PumpingView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} />}
         {doc?.kind === "regex" && <RegexView key={doc.id} doc={doc} setText={(t) => dispatch({ type: "text", id: doc.id, text: t })} openDoc={openDoc} />}
         </div>
@@ -591,6 +595,9 @@ function HelpDialog() {
         </li>
         <li>
           <em>Grammar → Build LL(1) / SLR(1) Parse Table</em> are the <strong>LL(1)</strong> and <strong>SLR(1)</strong> tools in a grammar tab. <em>Convert → Convert PDA to Grammar</em> is in a PDA's <strong>Convert</strong> panel and works on any PDA, not only ones in JFLAP's special form.
+        </li>
+        <li>
+          To practice the subset construction yourself, use <strong>Convert → Practice NFA → DFA yourself</strong> on an NFA. Every cell you fill in is checked.
         </li>
         <li>
           <strong>Exercises</strong> (top bar) has no JFLAP equivalent: build the answer, press <em>Check my answer</em>, and get the shortest string where it goes wrong.
