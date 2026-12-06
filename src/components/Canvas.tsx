@@ -31,6 +31,8 @@ interface Props {
   /** Walkthrough: only these items are drawn. */
   visible?: { states: Set<string>; transitions: Set<string> } | null;
   readOnly?: boolean;
+  /** Extra content under the empty-canvas hint (e.g. a link to a lesson). */
+  emptyExtra?: React.ReactNode;
 }
 
 type Sel = { kind: "state" | "transition"; id: string } | null;
@@ -54,7 +56,7 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
 
 export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
-  { machine, onEdit, onCheckpoint, tool, highlight, visible, readOnly },
+  { machine, onEdit, onCheckpoint, tool, highlight, visible, readOnly, emptyExtra },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -491,6 +493,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
           Drag from a state's outer ring (or <kbd>Shift</kbd>+drag) to add a transition.
           <br />
           Right-click for more options.
+          {emptyExtra && <div className="canvas-hint-extra">{emptyExtra}</div>}
         </div>
       )}
 

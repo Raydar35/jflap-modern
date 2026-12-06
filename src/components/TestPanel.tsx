@@ -9,11 +9,13 @@ interface Props {
   setHighlight(h: Highlight | undefined): void;
   /** An input to put in the step-through box (a lesson does this); `n` changes on every request. */
   suggest?: { input: string; n: number };
+  /** Two-way FA: open the guided lesson (shown as a "Want to learn?" link). */
+  onLearn?: () => void;
 }
 
 const VERDICT_TEXT = { accept: "Accepted", reject: "Rejected", running: "Running…", limit: "Gave up (possible infinite loop)" };
 
-export function TestPanel({ machine, setHighlight, suggest }: Props) {
+export function TestPanel({ machine, setHighlight, suggest, onLearn }: Props) {
   const [mode, setMode] = useState<"step" | "batch">("step");
   useEffect(() => {
     if (suggest) setMode("step");
@@ -23,6 +25,12 @@ export function TestPanel({ machine, setHighlight, suggest }: Props) {
   const isTransducer = machine.type === "mealy" || machine.type === "moore";
   return (
     <div className="panel-body">
+      {onLearn && (
+        <div className="learn-strip">
+          <span>New to two-way automata?</span>
+          <button onClick={onLearn}>Want to learn? Start the lesson</button>
+        </div>
+      )}
       <div className="segmented">
         <button className={mode === "step" ? "on" : ""} onClick={() => setMode("step")}>
           Step through
@@ -41,7 +49,9 @@ export function TestPanel({ machine, setHighlight, suggest }: Props) {
           </select>
         </label>
       )}
-      {!machine.states.some((s) => s.initial) ? (
+      {!machine.states.length ? (
+        <p className="muted small">Add some states on the canvas first. The first state you add is the initial state.</p>
+      ) : !machine.states.some((s) => s.initial) ? (
         <p className="callout warn">Mark a state as initial first (right-click a state → Initial state).</p>
       ) : mode === "step" ? (
         <Stepper machine={machine} opts={opts} setHighlight={setHighlight} isTransducer={isTransducer} suggest={suggest} />

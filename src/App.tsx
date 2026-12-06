@@ -157,6 +157,8 @@ export default function App() {
   };
 
   const mdoc = doc?.kind === "machine" ? (doc as MachineDoc) : null;
+  // Two-way FAs are rarely covered in class: offer the lesson wherever one is being built.
+  const learnTwoWay = mdoc?.machine.type === "2fa" && !mdoc.lesson && !mdoc.exercise ? () => openDoc(newLessonDoc("two-way")) : undefined;
 
   return (
     <div className="app">
@@ -327,6 +329,20 @@ export default function App() {
                     highlight={highlight}
                     onEdit={(m, commit) => dispatch({ type: "edit", id: mdoc.id, machine: m, commit })}
                     onCheckpoint={(m) => dispatch({ type: "checkpoint", id: mdoc.id, machine: m })}
+                    emptyExtra={
+                      learnTwoWay && (
+                        <div className="learn-card">
+                          <strong>Never used a two-way automaton?</strong>
+                          <span>A six-step lesson walks you through it inside this editor, about ten minutes.</span>
+                          <div className="button-row center">
+                            <button className="primary" onClick={learnTwoWay}>
+                              Want to learn? Start the lesson
+                            </button>
+                            <button onClick={() => openExample(EXAMPLES.find((e) => e.title === "Last symbol is a")!)}>Open a simple example</button>
+                          </div>
+                        </div>
+                      )
+                    }
                   />
                 )}
               </div>
@@ -339,7 +355,9 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              {panel === "test" && <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} suggest={mdoc.lesson ? suggest : undefined} />}
+              {panel === "test" && (
+                <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} suggest={mdoc.lesson ? suggest : undefined} onLearn={learnTwoWay} />
+              )}
               {panel === "inspect" && (
                 <InspectPanel key={mdoc.id} doc={mdoc} docs={state.docs} openDoc={openDoc} edit={(m) => dispatch({ type: "edit", id: mdoc.id, machine: m })} setHighlight={setHighlight} />
               )}
