@@ -452,7 +452,7 @@ function Welcome({ onNew, onExamples, onExercises, onOpen }: { onNew(): void; on
   return (
     <div className="welcome">
       <h1>Automata Studio</h1>
-      <p>Build, simulate and convert finite automata, pushdown automata, Turing machines, grammars and regular expressions — right in your browser.</p>
+      <p>Build, simulate and convert finite automata (one-way and two-way), pushdown automata, Turing machines, grammars and regular expressions — right in your browser.</p>
       <div className="button-row center">
         <button className="primary big" onClick={onNew}>
           New…
@@ -485,6 +485,7 @@ function NewDialog({ onPick }: { onPick(d: Doc): void }) {
         return { ...d, title: "Untitled 2-tape Turing Machine", machine: setTapeCount(d.machine, 2) };
       },
     },
+    { label: "Two-Way Finite Automaton", desc: "The head moves left and right over ⊢ w ⊣", make: () => newMachineDoc("2fa") },
     { label: "Mealy Machine", desc: "Output on transitions", make: () => newMachineDoc("mealy") },
     { label: "Moore Machine", desc: "Output on states", make: () => newMachineDoc("moore") },
     { label: "Grammar", desc: "CFG: derivations, CYK, LL(1), SLR(1), CNF", make: () => textDoc("grammar", "S -> aSb | ε", "Untitled grammar") },
@@ -540,6 +541,9 @@ function HelpDialog() {
         </li>
         <li>Drag the background to pan, scroll to zoom. Hold <kbd>Alt</kbd> while dragging a state to snap to the grid.</li>
         <li>Leave a field empty for ε (finite and pushdown automata) or the blank □ (Turing machines). In an FA, type <code>a, b</code> to add both transitions at once.</li>
+        <li>
+          In a two-way FA, type <code>&lt;</code> for the left endmarker ⊢ and <code>&gt;</code> for the right endmarker ⊣, and pick L or R for the head.
+        </li>
       </ul>
       <h3>Shortcuts</h3>
       <table className="results">
@@ -610,6 +614,10 @@ function HelpDialog() {
         </li>
         <li>
           <em>Regular / Context-Free Pumping Lemma</em> is <strong>New → Pumping Lemma</strong>. You can play either side, and afterwards it tells you whether your choice could have been beaten.
+        </li>
+        <li>
+          <strong>Two-way finite automata</strong> are not in JFLAP: <strong>New → Two-Way Finite Automaton</strong>. The Test panel draws the head's path step by step and
+          shows crossing sequences, and <strong>Convert → 2DFA → DFA</strong> runs Shepherdson's construction.
         </li>
         <li>
           <strong>Open</strong> reads .jff files and <strong>Save .jff</strong> writes them, so files move between both tools.

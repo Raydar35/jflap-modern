@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { pathTo, quickRun, Run, type Config, type PdaAcceptance, type SimOptions } from "../core/sim";
-import { BLANK, showEps, transitionLabel, type Machine } from "../core/types";
+import { pathTo, quickRun, Run, twoWaySymbol, type Config, type PdaAcceptance, type SimOptions } from "../core/sim";
+import { BLANK, LEFT_END, RIGHT_END, showEps, transitionLabel, type Machine } from "../core/types";
 import type { Highlight } from "./Canvas";
+import { HeadTrace } from "./HeadTrace";
 
 interface Props {
   machine: Machine;
@@ -81,6 +82,10 @@ function Stepper({ machine, opts, setHighlight, isTransducer }: { machine: Machi
 
   const explanation = run?.done ? run.explanation() : null;
   const path = run?.verdict === "accept" ? pathTo(explanation) : [];
+  const twoWay = machine.type === "2fa";
+  const loopEnd = twoWay && run?.loop && explanation === run.loop.config ? run.loop : null;
+  // Two-way FA: the run whose head movement is drawn (deterministic machines have only one).
+  const traced = twoWay && run ? pathTo(explanation ?? run.live[0] ?? null) : [];
 
   useEffect(() => {
     if (!run) {
@@ -158,13 +163,17 @@ function Stepper({ machine, opts, setHighlight, isTransducer }: { machine: Machi
       {run && (
         <>
           <div className={`verdict ${verdict}`}>
-            <strong>{VERDICT_TEXT[verdict!]}</strong>
+            <strong>{loopEnd ? "Rejected: loops forever" : VERDICT_TEXT[verdict!]}</strong>
             <span>
               step {run.steps} · {run.frontier.length} live path{run.frontier.length === 1 ? "" : "s"}
             </span>
           </div>
 
-          {machine.type !== "tm" && <InputTape input={input} configs={run.live} />}
+          {twoWay ? (
+            <HeadTrace input={input} path={traced.map((c) => ({ state: c.state, pos: c.pos }))} names={names} loopFrom={loopEnd?.first.depth} />
+          ) : (
+            machine.type !== "tm" && <InputTape input={input} configs={run.live} />
+          )}
 
           <div className="config-list">
             <div className="subhead">Current configurations</div>
@@ -228,6 +237,10 @@ function ConfigView({ c, machine, names, input }: { c: Config; machine: Machine;
             </div>
           ))}
         </div>
+      ) : machine.type === "2fa" ? (
+        <span className="mono remaining" title="symbol under the head and its position on ⊢ w ⊣">
+          reading {twoWaySymbol(input, c.pos)} at {c.pos}
+        </span>
       ) : (
         <span className="mono remaining" title="remaining input">
           {input.slice(c.pos) || "ε"}
@@ -254,7 +267,7 @@ function PathView({ path, machine, names }: { path: Config[]; machine: Machine; 
     <div className="path">
       {path.map((c, i) => (
         <span key={c.id}>
-          {i > 0 && <span className="arrow"> —{transitionLabel(c.via!, machine.type)}→ </span>}
+          {i > 0 && <span className="arrow"> —{machine.type === "2fa" ? `${c.via!.read},${c.via!.move === "L" ? "L" : "R"}` : transitionLabel(c.via!, machine.type)}→ </span>}
           <span className="pill">{names.get(c.state)}</span>
         </span>
       ))}
@@ -264,6 +277,7 @@ function PathView({ path, machine, names }: { path: Config[]; machine: Machine; 
 
 function whyRejected(c: Config, m: Machine, input: string, names: Map<string, string>, run: Run): string {
   const q = names.get(c.state);
+  if (m.type === "2fa") return whyTwoWayRejected(c, m, input, q ?? c.state, run);
   if (run.verdict === "limit") {
     return m.type === "tm"
       ? `The machine reached the same configuration twice (state ${q}), so it would loop forever. A TM that never halts does not accept.`
@@ -284,6 +298,18 @@ function whyRejected(c: Config, m: Machine, input: string, names: Map<string, st
     return `All of the input was read, ending in ${q} with stack "${c.stack || "empty"}", which does not satisfy the acceptance condition.`;
   }
   return `All of the input was read, but every path ends in a non-final state (best: ${q}).`;
+}
+
+function whyTwoWayRejected(c: Config, m: Machine, input: string, q: string, run: Run): string {
+  const sym = twoWaySymbol(input, c.pos);
+  if (run.loop && run.loop.config === c) {
+    const total = m.states.length * (input.length + 2);
+    return `The configuration (${q}, position ${c.pos}, reading '${sym}') came back: first at step ${run.loop.first.depth}, again at step ${c.depth}. The machine is deterministic, so from here it repeats the same moves forever and never accepts. There are only |Q|·(n+2) = ${m.states.length}·${input.length + 2} = ${total} configurations, so every loop shows up within ${total} steps.`;
+  }
+  const moves = m.transitions.filter((t) => t.from === c.state && t.read === sym);
+  if (moves.length && moves.every((t) => (sym === LEFT_END && t.move === "L") || (sym === RIGHT_END && t.move !== "L")))
+    return `In ${q} reading '${sym}', the only move goes ${sym === LEFT_END ? "left, off the left end" : "right, off the right end"} of the tape. That is not allowed, so the run stops and rejects.`;
+  return `Halted in ${q}, reading '${sym}' at position ${c.pos}: there is no transition for that, and ${q} is not an accepting state.`;
 }
 
 // ---------------------------------------------------------------- batch
@@ -338,7 +364,7 @@ function Batch({ machine, opts, isTransducer }: { machine: Machine; opts: SimOpt
             {nonEmpty.map((r, i) => (
               <tr key={i}>
                 <td className="mono">{r.input || "ε"}</td>
-                <td className={r.res.verdict}>{r.res.verdict === "accept" ? "accept" : r.res.verdict === "limit" ? "loops?" : "reject"}</td>
+                <td className={r.res.verdict}>{r.res.verdict === "accept" ? "accept" : r.res.verdict === "limit" ? "loops?" : r.res.looped ? "reject (loops)" : "reject"}</td>
                 {isTransducer && <td className="mono">{r.res.output || "ε"}</td>}
                 {machine.type === "tm" && <td className="mono">{r.res.tape || BLANK}</td>}
                 {checked.length > 0 && <td>{r.expect === undefined ? "" : (r.res.verdict === "accept") === r.expect ? "✓" : "✗ expected " + (r.expect ? "accept" : "reject")}</td>}
