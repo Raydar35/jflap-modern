@@ -350,6 +350,23 @@ await step("two-way DFA → DFA (Shepherdson)", async () => {
   await page.waitForSelector(".callout.ok >> text=Equivalent");
 });
 
+await step("two-way guided lesson", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Guided lesson: two-way automata");
+  await page.waitForSelector(".lesson-bar >> text=A DFA that can look back");
+  // The lesson opens the Test panel and pre-fills the input.
+  await page.waitForFunction(() => document.querySelector(".panel-body input.mono")?.value === "bba", null, { timeout: 5000 });
+  await page.getByRole("button", { name: "Run to end" }).click(); // the lesson text also says "Run to end"
+  await page.waitForSelector(".verdict.accept");
+  for (let i = 0; i < 4; i++) await page.click(".lesson-bar >> text=Next ▶");
+  await page.waitForSelector(".lesson-bar >> text=Still only regular languages");
+  await page.waitForSelector(".side-tabs .on >> text=Convert");
+  await shot("23-lesson");
+  await page.click(".lesson-bar >> text=Next ▶");
+  await page.click(".lesson-bar >> text=Open the exercise");
+  await page.waitForSelector(".exercise-bar >> text=4th symbol from the end");
+});
+
 await step("two-way DFA exercise", async () => {
   await page.click(".topbar >> text=Exercises");
   await page.click(".card >> text=4th symbol from the end, small");

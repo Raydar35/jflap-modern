@@ -22,7 +22,7 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 - PDA acceptance by final state, empty stack, or either.
 - **Multi-tape Turing machines:** choose 1 to 5 tapes from the canvas header. Each transition has one read / write / move row per tape. Every tape is shown while stepping, and the input starts on tape 1.
 
-**Two-way finite automata** (New → Two-Way Finite Automaton). The head reads ⊢ w ⊣ and can move left or right, but it never writes. Type `<` and `>` for the endmarkers.
+**Two-way finite automata** (New → Two-Way Finite Automaton). The head reads ⊢ w ⊣ and can move left or right, but it never writes. Type `<` and `>` for the endmarkers. New to them? **New → Learn: two-way automata** is a six-step guided lesson that runs in the real editor: each step loads a machine, fills in an input and opens the panel to look at.
 - The Test panel draws a **head trace**: one row per step, so you can watch the head go back and forth. Click between two cells to see the **crossing sequence** at that boundary.
 - If a run repeats a configuration it is reported as a **loop**, with the two steps where it happened. A configuration is just (state, head position), so this always shows up within |Q|·(n+2) steps and the answer is never "gave up".
 - **2DFA → DFA** with Shepherdson's construction, shown step by step. Each DFA state is a *behaviour table*: where the head comes back out of the prefix read so far. The "3rd symbol from the end" example has 5 states and turns into the 8-state minimal DFA. That gap is the interesting part: two-way machines can be exponentially smaller.

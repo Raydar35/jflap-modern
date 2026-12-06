@@ -15,6 +15,8 @@ interface Base {
   title: string;
   /** Set when this tab is an attempt at a practice exercise (see core/exercises.ts). */
   exercise?: string;
+  /** Set when this tab hosts a guided lesson (see components/Lesson.tsx). */
+  lesson?: string;
 }
 export interface MachineDoc extends Base {
   kind: "machine";

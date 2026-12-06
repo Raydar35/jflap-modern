@@ -36,6 +36,8 @@ export interface Example {
   regex?: string;
   /** A pumping-lemma language id (see core/pumping.ts). */
   pumping?: string;
+  /** Opens a guided lesson (see components/Lesson.tsx) instead of a plain tab. */
+  lesson?: string;
 }
 
 export const EXAMPLES: Example[] = [
@@ -240,6 +242,33 @@ export const EXAMPLES: Example[] = [
     ),
   },
   {
+    title: "Guided lesson: two-way automata",
+    topic: "Two-way DFA",
+    blurb: "Never seen them? Start here: six short steps in the real editor, about ten minutes.",
+    lesson: "two-way",
+  },
+  {
+    title: "Last symbol is a",
+    topic: "Two-way DFA",
+    blurb: "The smallest useful two-way DFA: run to ⊣, step back once, look.",
+    machine: build(
+      "2fa",
+      [
+        ["q0", 160, 260, "i"],
+        ["q1", 400, 260],
+        ["acc", 640, 260, "f"],
+      ],
+      [
+        ["q0", "q0", "⊢", "R"],
+        ["q0", "q0", "a", "R"],
+        ["q0", "q0", "b", "R"],
+        ["q0", "q1", "⊣", "L"],
+        ["q1", "acc", "a", "R"],
+      ],
+      "Right to ⊣, one step back, then check for an a.",
+    ),
+  },
+  {
     title: "3rd symbol from the end is a",
     topic: "Two-way DFA",
     blurb: "Run to ⊣, step back three cells and look. 5 states; the smallest one-way DFA needs 8. Convert it and see.",
@@ -400,3 +429,10 @@ export const EXAMPLES: Example[] = [
     pumping: "cf-anbncn",
   },
 ];
+
+/** The machine of a built-in example, by title (a fresh copy). */
+export function exampleMachine(title: string): Machine {
+  const ex = EXAMPLES.find((e) => e.title === title);
+  if (!ex?.machine) throw new Error(`No example machine called "${title}"`);
+  return structuredClone(ex.machine);
+}

@@ -7,12 +7,17 @@ import { HeadTrace } from "./HeadTrace";
 interface Props {
   machine: Machine;
   setHighlight(h: Highlight | undefined): void;
+  /** An input to put in the step-through box (a lesson does this); `n` changes on every request. */
+  suggest?: { input: string; n: number };
 }
 
 const VERDICT_TEXT = { accept: "Accepted", reject: "Rejected", running: "Running…", limit: "Gave up (possible infinite loop)" };
 
-export function TestPanel({ machine, setHighlight }: Props) {
+export function TestPanel({ machine, setHighlight, suggest }: Props) {
   const [mode, setMode] = useState<"step" | "batch">("step");
+  useEffect(() => {
+    if (suggest) setMode("step");
+  }, [suggest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [acceptance, setAcceptance] = useState<PdaAcceptance>("final");
   const opts: SimOptions = { pdaAcceptance: acceptance };
   const isTransducer = machine.type === "mealy" || machine.type === "moore";
@@ -39,7 +44,7 @@ export function TestPanel({ machine, setHighlight }: Props) {
       {!machine.states.some((s) => s.initial) ? (
         <p className="callout warn">Mark a state as initial first (right-click a state → Initial state).</p>
       ) : mode === "step" ? (
-        <Stepper machine={machine} opts={opts} setHighlight={setHighlight} isTransducer={isTransducer} />
+        <Stepper machine={machine} opts={opts} setHighlight={setHighlight} isTransducer={isTransducer} suggest={suggest} />
       ) : (
         <Batch machine={machine} opts={opts} isTransducer={isTransducer} />
       )}
@@ -49,8 +54,23 @@ export function TestPanel({ machine, setHighlight }: Props) {
 
 // ---------------------------------------------------------------- stepper
 
-function Stepper({ machine, opts, setHighlight, isTransducer }: { machine: Machine; opts: SimOptions; setHighlight: Props["setHighlight"]; isTransducer: boolean }) {
-  const [input, setInput] = useState("");
+function Stepper({
+  machine,
+  opts,
+  setHighlight,
+  isTransducer,
+  suggest,
+}: {
+  machine: Machine;
+  opts: SimOptions;
+  setHighlight: Props["setHighlight"];
+  isTransducer: boolean;
+  suggest?: Props["suggest"];
+}) {
+  const [input, setInput] = useState(suggest?.input ?? "");
+  useEffect(() => {
+    if (suggest) setInput(suggest.input);
+  }, [suggest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [steps, setSteps] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);

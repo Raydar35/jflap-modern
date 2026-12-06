@@ -9,6 +9,8 @@ import { partialDfa, practiceSetup } from "./core/subsetPractice";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ExerciseBar, ExercisesDialog, newExerciseDoc } from "./components/Exercises";
 import { TestPanel } from "./components/TestPanel";
+import { LessonBar, newLessonDoc } from "./components/Lesson";
+import { exerciseById } from "./core/exercises";
 import { grammarToJff, JFF_UNSUPPORTED, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
 import { setTapeCount, tapeCount, type Machine, type MachineType } from "./core/types";
@@ -33,6 +35,7 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>("test");
   const [tool, setTool] = useState<Tool>("select");
   const [highlight, setHighlight] = useState<Highlight | undefined>();
+  const [suggest, setSuggest] = useState<{ input: string; n: number } | undefined>();
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark" | "system">(() => (localStorage.getItem("as-theme") as "light" | "dark") ?? "system");
   const canvasRef = useRef<CanvasHandle>(null);
@@ -145,7 +148,8 @@ export default function App() {
   };
 
   const openExample = (ex: Example) => {
-    if (ex.machine) openDoc(machineDoc(structuredClone(ex.machine), ex.title));
+    if (ex.lesson) openDoc(newLessonDoc(ex.lesson));
+    else if (ex.machine) openDoc(machineDoc(structuredClone(ex.machine), ex.title));
     else if (ex.grammar) openDoc(textDoc("grammar", ex.grammar, ex.title));
     else if (ex.regex) openDoc(textDoc("regex", ex.regex, ex.title));
     else if (ex.pumping) openDoc(textDoc("pumping", ex.pumping, ex.title));
@@ -245,6 +249,22 @@ export default function App() {
         }}
       >
         {doc?.exercise && <ExerciseBar key={`exercise-${doc.id}`} doc={doc} />}
+        {mdoc?.lesson && (
+          <LessonBar
+            key={`lesson-${mdoc.id}`}
+            doc={mdoc}
+            setMachine={(m) => {
+              dispatch({ type: "edit", id: mdoc.id, machine: m });
+              setTimeout(() => canvasRef.current?.fit(), 50); // a different machine: frame it
+            }}
+            setPanel={setPanel}
+            suggestInput={(input) => setSuggest((s) => ({ input, n: (s?.n ?? 0) + 1 }))}
+            openExercise={(id) => {
+              const ex = exerciseById(id);
+              if (ex) openDoc(newExerciseDoc(ex));
+            }}
+          />
+        )}
         <ErrorBoundary
           key={`view-${doc?.id ?? "none"}`}
           onUndo={mdoc ? () => dispatch({ type: "undo", id: mdoc.id }) : undefined}
@@ -319,7 +339,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              {panel === "test" && <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} />}
+              {panel === "test" && <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} suggest={mdoc.lesson ? suggest : undefined} />}
               {panel === "inspect" && (
                 <InspectPanel key={mdoc.id} doc={mdoc} docs={state.docs} openDoc={openDoc} edit={(m) => dispatch({ type: "edit", id: mdoc.id, machine: m })} setHighlight={setHighlight} />
               )}
@@ -486,6 +506,7 @@ function NewDialog({ onPick }: { onPick(d: Doc): void }) {
       },
     },
     { label: "Two-Way Finite Automaton", desc: "The head moves left and right over ⊢ w ⊣", make: () => newMachineDoc("2fa") },
+    { label: "Learn: two-way automata", desc: "New to them? A six-step guided lesson in the real editor", make: () => newLessonDoc("two-way") },
     { label: "Mealy Machine", desc: "Output on transitions", make: () => newMachineDoc("mealy") },
     { label: "Moore Machine", desc: "Output on states", make: () => newMachineDoc("moore") },
     { label: "Grammar", desc: "CFG: derivations, CYK, LL(1), SLR(1), CNF", make: () => textDoc("grammar", "S -> aSb | ε", "Untitled grammar") },

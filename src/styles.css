@@ -1886,3 +1886,45 @@ button.link {
   text-align: right;
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- guided lesson */
+.lesson-body {
+  margin: 0;
+  max-width: 980px;
+  line-height: 1.55;
+}
+.lesson-task {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  border-radius: 0 6px 6px 0;
+  max-width: 980px;
+}
+.lesson-exercise {
+  margin-left: auto;
+}
+.lesson-dots {
+  display: flex;
+  gap: 6px;
+}
+.lesson-dots button {
+  width: 10px;
+  height: 10px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+.lesson-dots button.done {
+  background: var(--accent-soft);
+}
+.lesson-dots button.on {
+  background: var(--accent);
+}
