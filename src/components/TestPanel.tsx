@@ -309,7 +309,9 @@ function whyTwoWayRejected(c: Config, m: Machine, input: string, q: string, run:
   const moves = m.transitions.filter((t) => t.from === c.state && t.read === sym);
   if (moves.length && moves.every((t) => (sym === LEFT_END && t.move === "L") || (sym === RIGHT_END && t.move !== "L")))
     return `In ${q} reading '${sym}', the only move goes ${sym === LEFT_END ? "left, off the left end" : "right, off the right end"} of the tape. That is not allowed, so the run stops and rejects.`;
-  return `Halted in ${q}, reading '${sym}' at position ${c.pos}: there is no transition for that, and ${q} is not an accepting state.`;
+  const dead = !m.transitions.some((t) => t.from === c.state);
+  const hint = dead ? ` ${q} has no moves at all. If it's meant to accept, right-click it → Accepting state.` : "";
+  return `Halted in ${q}, reading '${sym}' at position ${c.pos}: there is no transition for that, and ${q} is not an accepting state.${hint}`;
 }
 
 // ---------------------------------------------------------------- batch
