@@ -219,6 +219,7 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
   const otherFAs = docs.filter((d): d is MachineDoc => d.kind === "machine" && d.id !== doc.id && d.machine.type === "fa");
   const a = m.type === "fa" ? analyzeFA(m) : null;
   const tw = m.type === "2fa" ? analyzeTwoWay(m) : null;
+  const hasStart = m.states.some((st) => st.initial);
 
   const guard = (f: () => void) => () => {
     setError(null);
@@ -461,8 +462,8 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
               label="2DFA → DFA"
               note="Shepherdson's construction, with a step-by-step walkthrough. The result is a normal FA: minimize it to see how many states two-way motion saved."
               onClick={twoWayDfa}
-              disabled={!tw?.deterministic}
-              disabledNote="Needs a deterministic two-way FA. The Inspect panel shows the conflicts."
+              disabled={!hasStart || !tw?.deterministic}
+              disabledNote={hasStart ? "Needs a deterministic two-way FA. The Inspect panel shows the conflicts." : "Add states first (the first one you add is the initial state)."}
             />
             {tables && (
               <>
@@ -498,7 +499,7 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
             <div className="input-row">
               <input className="mono" value={cmpText} onChange={(e) => setCmpText(e.target.value)} placeholder="e.g. (a+b)*a(a+b)(a+b)" onKeyDown={(e) => e.key === "Enter" && compareTwoWay()} />
             </div>
-            <button className="primary" onClick={compareTwoWay} disabled={!tw?.deterministic}>
+            <button className="primary" onClick={compareTwoWay} disabled={!hasStart || !tw?.deterministic || !cmpText.trim()}>
               Compare
             </button>
             {cmpResult && <p className={`callout ${cmpResult.startsWith("✓") ? "ok" : "warn"}`}>{cmpResult}</p>}
