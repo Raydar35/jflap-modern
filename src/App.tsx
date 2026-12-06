@@ -9,7 +9,7 @@ import { partialDfa, practiceSetup } from "./core/subsetPractice";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ExerciseBar, ExercisesDialog, newExerciseDoc } from "./components/Exercises";
 import { TestPanel } from "./components/TestPanel";
-import { LessonBar, newLessonDoc } from "./components/Lesson";
+import { LessonBar, lessonSeen, markLessonSeen, newLessonDoc } from "./components/Lesson";
 import { exerciseById } from "./core/exercises";
 import { grammarToJff, JFF_UNSUPPORTED, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
@@ -36,6 +36,11 @@ export default function App() {
   const [tool, setTool] = useState<Tool>("select");
   const [highlight, setHighlight] = useState<Highlight | undefined>();
   const [suggest, setSuggest] = useState<{ input: string; n: number } | undefined>();
+  const [twoWaySeen, setTwoWaySeen] = useState(() => lessonSeen("two-way"));
+  const seeTwoWay = () => {
+    markLessonSeen("two-way");
+    setTwoWaySeen(true);
+  };
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark" | "system">(() => (localStorage.getItem("as-theme") as "light" | "dark") ?? "system");
   const canvasRef = useRef<CanvasHandle>(null);
@@ -261,6 +266,7 @@ export default function App() {
             }}
             setPanel={setPanel}
             suggestInput={(input) => setSuggest((s) => ({ input, n: (s?.n ?? 0) + 1 }))}
+            onFinish={seeTwoWay}
             openExercise={(id) => {
               const ex = exerciseById(id);
               if (ex) openDoc(newExerciseDoc(ex));
@@ -330,7 +336,12 @@ export default function App() {
                     onEdit={(m, commit) => dispatch({ type: "edit", id: mdoc.id, machine: m, commit })}
                     onCheckpoint={(m) => dispatch({ type: "checkpoint", id: mdoc.id, machine: m })}
                     emptyExtra={
-                      learnTwoWay && (
+                      learnTwoWay &&
+                      (twoWaySeen ? (
+                        <button className="link-button" onClick={learnTwoWay}>
+                          Revisit the two-way lesson
+                        </button>
+                      ) : (
                         <div className="learn-card">
                           <strong>Never used a two-way automaton?</strong>
                           <span>A six-step lesson walks you through it inside this editor, about ten minutes.</span>
@@ -339,9 +350,12 @@ export default function App() {
                               Want to learn? Start the lesson
                             </button>
                             <button onClick={() => openExample(EXAMPLES.find((e) => e.title === "Last symbol is a")!)}>Open a simple example</button>
+                            <button className="ghost" onClick={seeTwoWay} title="Hide this for good; the lesson stays under New and Examples">
+                              No thanks
+                            </button>
                           </div>
                         </div>
-                      )
+                      ))
                     }
                   />
                 )}
@@ -356,7 +370,7 @@ export default function App() {
                 ))}
               </div>
               {panel === "test" && (
-                <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} suggest={mdoc.lesson ? suggest : undefined} onLearn={learnTwoWay} />
+                <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} suggest={mdoc.lesson ? suggest : undefined} onLearn={twoWaySeen ? undefined : learnTwoWay} />
               )}
               {panel === "inspect" && (
                 <InspectPanel key={mdoc.id} doc={mdoc} docs={state.docs} openDoc={openDoc} edit={(m) => dispatch({ type: "edit", id: mdoc.id, machine: m })} setHighlight={setHighlight} />

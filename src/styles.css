@@ -1963,3 +1963,14 @@ button.link {
   font-size: 13px;
   padding: 4px 10px;
 }
+.link-button {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  min-height: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+  cursor: pointer;
+}

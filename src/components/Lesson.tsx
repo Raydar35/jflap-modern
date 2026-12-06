@@ -141,6 +141,25 @@ export function newLessonDoc(id: string): Doc {
 }
 
 const STEP_KEY = "automata-studio:lesson-step";
+const SEEN_KEY = "automata-studio:lesson-seen";
+
+/** Has this browser finished the lesson or said "no thanks"? Then the app stops offering it so loudly. */
+export function lessonSeen(id: string): boolean {
+  try {
+    return (JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[]).includes(id);
+  } catch {
+    return false;
+  }
+}
+export function markLessonSeen(id: string) {
+  try {
+    const seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[]);
+    seen.add(id);
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+  } catch {
+    /* storage blocked: the prompt just keeps showing */
+  }
+}
 
 /** Banner over a lesson tab. It drives the tab's machine, the side panel and the test input. */
 export function LessonBar({
@@ -149,12 +168,15 @@ export function LessonBar({
   setPanel,
   suggestInput,
   openExercise,
+  onFinish,
 }: {
   doc: Doc;
   setMachine(m: Machine): void;
   setPanel(p: LessonPanel): void;
   suggestInput(s: string): void;
   openExercise(id: string): void;
+  /** Called when the student reaches the last step. */
+  onFinish?: () => void;
 }) {
   const lesson = doc.lesson ? LESSONS[doc.lesson] : undefined;
   const [i, setI] = useState(() => {
@@ -178,6 +200,7 @@ export function LessonBar({
     }
     setPanel(step.panel);
     if (step.input !== undefined) suggestInput(step.input);
+    if (lesson && i === lesson.steps.length - 1) onFinish?.();
     try {
       localStorage.setItem(`${STEP_KEY}:${doc.id}`, String(i));
     } catch {
