@@ -3,7 +3,7 @@
 // step, the way JFLAP's "step" button works, but also remembers parent links so
 // the UI can show the exact path that led to acceptance (or the deepest dead end).
 
-import { BLANK, tapeCount, tapeOps, type Machine, type State, type Transition } from "./types";
+import { BLANK, LEFT_END, RIGHT_END, tapeCount, tapeOps, type Machine, type State, type Transition } from "./types";
 
 export type PdaAcceptance = "final" | "empty" | "both";
 
@@ -18,7 +18,7 @@ export interface SimOptions {
 export interface Config {
   id: number;
   state: string;
-  /** Input position (FA / PDA / Mealy / Moore). */
+  /** Input position (FA / PDA / Mealy / Moore). Two-way FA: head position on ⊢ w ⊣ (0 is ⊢, n+1 is ⊣). */
   pos: number;
   /** PDA stack, top = index 0. */
   stack: string;
@@ -53,6 +53,12 @@ export class Run {
   hitLimit = false;
   /** A Turing machine revisited an identical configuration: it would run forever. */
   looped = false;
+  /**
+   * Two-way FA: a configuration repeated on its own path, so that path cycles forever.
+   * `config` is the repeat (its parent chain is the whole run) and `first` the earlier copy.
+   * A 2FA has only |Q|·(n+2) configurations, so this is always detected and the verdict stays definite.
+   */
+  loop: { config: Config; first: Config } | null = null;
   private seen = new Set<string>();
 
   constructor(m: Machine, input: string, opts: SimOptions = {}) {
@@ -92,7 +98,7 @@ export class Run {
 
   get verdict(): Verdict {
     if (this.accepted.length) return "accept";
-    if (this.frontier.length === 0) return this.hitLimit || this.looped ? "limit" : "reject";
+    if (this.frontier.length === 0) return this.hitLimit || (this.looped && this.m.type === "tm") ? "limit" : "reject";
     return "running";
   }
 
@@ -128,6 +134,7 @@ export class Run {
         return this.opts.pdaAcceptance === "final" ? f : this.opts.pdaAcceptance === "empty" ? e : f || e;
       }
       case "tm":
+      case "2fa":
         return !!s?.final;
       case "mealy":
       case "moore":
@@ -139,6 +146,14 @@ export class Run {
     const k = this.key(c);
     if (this.seen.has(k)) {
       if (this.m.type === "tm") this.looped = true;
+      if (this.m.type === "2fa" && !this.loop) {
+        // Only a repeat on the same path is a loop; in a 2NFA two branches may simply meet.
+        for (let a = c.parent; a; a = a.parent)
+          if (this.key(a) === k) {
+            this.loop = { config: c, first: a };
+            break;
+          }
+      }
       return;
     }
     this.seen.add(k);
@@ -183,6 +198,13 @@ export class Run {
             break;
           }
           res.push(mk(t, { state: t.to, pos: c.pos + t.read.length, stack }));
+          break;
+        }
+        case "2fa": {
+          if (t.read !== twoWaySymbol(this.input, c.pos)) break;
+          const pos = c.pos + (t.move === "L" ? -1 : 1);
+          if (pos < 0 || pos > this.input.length + 1) break; // would fall off the tape: no move
+          res.push(mk(t, { state: t.to, pos }));
           break;
         }
         case "tm": {
@@ -248,6 +270,11 @@ export class Run {
   /** The configuration whose path best explains the verdict. */
   explanation(): Config | null {
     if (this.accepted.length) return this.accepted[0];
+    if (this.m.type === "2fa") {
+      // The head moves both ways, so "furthest position" means nothing: show the longest run.
+      const all = [...this.rejected, ...this.frontier, ...(this.loop ? [this.loop.config] : [])];
+      return all.length ? all.reduce((best, c) => (c.depth > best.depth ? c : best)) : null;
+    }
     // Deepest dead end: furthest input position, then longest path.
     const all = [...this.rejected, ...this.frontier];
     if (!all.length) return null;
@@ -255,6 +282,13 @@ export class Run {
       c.pos > best.pos || (c.pos === best.pos && c.depth > best.depth) ? c : best,
     );
   }
+}
+
+/** Two-way FA: the symbol under the head at position `pos` of ⊢ input ⊣. */
+export function twoWaySymbol(input: string, pos: number): string {
+  if (pos <= 0) return LEFT_END;
+  if (pos > input.length) return RIGHT_END;
+  return input[pos - 1];
 }
 
 /** Drop blank cells at both ends of the tape, never the one under the head. */
@@ -277,6 +311,8 @@ export interface QuickResult {
   output?: string;
   tape?: string;
   steps: number;
+  /** Two-way FA: rejected because the run loops forever. */
+  looped?: boolean;
 }
 
 export function quickRun(m: Machine, input: string, opts?: SimOptions): QuickResult {
@@ -288,5 +324,6 @@ export function quickRun(m: Machine, input: string, opts?: SimOptions): QuickRes
     steps: best?.depth ?? 0,
     output: m.type === "mealy" || m.type === "moore" ? best?.output : undefined,
     tape: m.type === "tm" && best ? best.tape.join("").replace(new RegExp(`^${BLANK}+|${BLANK}+$`, "g"), "") : undefined,
+    looped: m.type === "2fa" && verdict === "reject" && !!r.loop && best === r.loop.config ? true : undefined,
   };
 }

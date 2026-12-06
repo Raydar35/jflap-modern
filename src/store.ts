@@ -115,6 +115,7 @@ export const TYPE_NAMES: Record<MachineType, string> = {
   tm: "Turing Machine",
   mealy: "Mealy Machine",
   moore: "Moore Machine",
+  "2fa": "Two-Way Finite Automaton",
 };
 
 export function newMachineDoc(type: MachineType): MachineDoc {

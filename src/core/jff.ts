@@ -11,7 +11,10 @@ export type JffDoc =
   | { kind: "regex"; text: string };
 
 const TYPE_IN: Record<string, MachineType> = { fa: "fa", pda: "pda", turing: "tm", mealy: "mealy", moore: "moore" };
-const TYPE_OUT: Record<MachineType, string> = { fa: "fa", pda: "pda", tm: "turing", mealy: "mealy", moore: "moore" };
+const TYPE_OUT: Record<Exclude<MachineType, "2fa">, string> = { fa: "fa", pda: "pda", tm: "turing", mealy: "mealy", moore: "moore" };
+
+/** JFLAP has no two-way automata, so they can't be written as .jff files. */
+export const JFF_UNSUPPORTED = "JFLAP has no two-way automata, so this machine can't be saved as a .jff file. Use Share link to keep a copy.";
 
 const text = (el: Element | null | undefined) => el?.textContent ?? "";
 const child = (el: Element, tag: string) => Array.from(el.children).find((c) => c.tagName === tag) ?? null;
@@ -86,6 +89,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const tag = (name: string, value: string | undefined) => (value ? `<${name}>${esc(value)}</${name}>` : `<${name}/>`);
 
 export function machineToJff(m: Machine): string {
+  if (m.type === "2fa") throw new Error(JFF_UNSUPPORTED);
   const idx = new Map(m.states.map((s, i) => [s.id, i]));
   const lines = [`<?xml version="1.0" encoding="UTF-8" standalone="no"?><!--Created with Automata Studio.--><structure>`, `\t<type>${TYPE_OUT[m.type]}</type>`];
   const k = tapeCount(m);

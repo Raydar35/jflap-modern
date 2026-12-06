@@ -9,7 +9,7 @@ import { partialDfa, practiceSetup } from "./core/subsetPractice";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ExerciseBar, ExercisesDialog, newExerciseDoc } from "./components/Exercises";
 import { TestPanel } from "./components/TestPanel";
-import { grammarToJff, machineToJff, parseJff } from "./core/jff";
+import { grammarToJff, JFF_UNSUPPORTED, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
 import { setTapeCount, tapeCount, type Machine, type MachineType } from "./core/types";
 import { EXAMPLES, type Example } from "./examples";
@@ -19,7 +19,7 @@ import { decodeShare, encodeShare, machineDoc, newMachineDoc, textDoc, TYPE_NAME
 type Panel = "test" | "inspect" | "convert";
 type Modal = "new" | "examples" | "exercises" | "help" | null;
 
-const SHORT: Record<MachineType, string> = { fa: "FA", pda: "PDA", tm: "TM", mealy: "Mealy", moore: "Moore" };
+const SHORT: Record<MachineType, string> = { fa: "FA", pda: "PDA", tm: "TM", mealy: "Mealy", moore: "Moore", "2fa": "2FA" };
 
 function initialState() {
   const ex = EXAMPLES[1];
@@ -117,7 +117,10 @@ export default function App() {
   const saveJff = () => {
     if (!doc) return;
     const name = doc.title.replace(/[^\w\- ()]+/g, "_") || "untitled";
-    if (doc.kind === "machine") download(`${name}.jff`, machineToJff(doc.machine), "application/xml");
+    if (doc.kind === "machine") {
+      if (doc.machine.type === "2fa") notify(JFF_UNSUPPORTED);
+      else download(`${name}.jff`, machineToJff(doc.machine), "application/xml");
+    }
     else if (doc.kind === "grammar") {
       try {
         download(`${name}.jff`, grammarToJff(parseGrammar(doc.text)), "application/xml");
