@@ -217,6 +217,41 @@ export const EXAMPLES: Example[] = [
     ),
   },
   {
+    title: "Unary powers of two",
+    topic: "Turing machine",
+    blurb: "Cross out every second 0 on each pass. Try 0000 and 000.",
+    machine: build(
+      "tm",
+      [
+        ["first", 140, 170, "i"],
+        ["second", 330, 170],
+        ["accept", 540, 170, "f"],
+        ["keep", 540, 350],
+        ["cross", 330, 350],
+        ["rewind", 140, 350],
+      ],
+      [
+        ["first", "first", "X", "X", "R"],
+        ["first", "second", "0", "0", "R"],
+
+        ["second", "second", "X", "X", "R"],
+        ["second", "keep", "0", "X", "R"],
+        ["second", "accept", "", "", "S"],
+
+        ["keep", "keep", "X", "X", "R"],
+        ["keep", "cross", "0", "0", "R"],
+        ["keep", "rewind", "", "", "L"],
+
+        ["cross", "cross", "X", "X", "R"],
+        ["cross", "keep", "0", "X", "R"],
+
+        ["rewind", "rewind", "0", "0", "L"],
+        ["rewind", "rewind", "X", "X", "L"],
+        ["rewind", "first", "", "", "R"],
+      ],
+    ),
+  },
+  {
     title: "aⁿbⁿcⁿ on two tapes",
     topic: "Multi-tape Turing machine",
     blurb: "Copies the a's to tape 2, then checks them off against the b's (going left) and the c's (going right). Try aabbcc.",
