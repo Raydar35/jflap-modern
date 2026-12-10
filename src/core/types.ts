@@ -1,7 +1,7 @@
 // Core data model shared by every machine type.
 // The empty string "" stands for ε (lambda) everywhere in the model.
 
-export type MachineType = "fa" | "pda" | "tm" | "mealy" | "moore";
+export type MachineType = "fa" | "pda" | "tm" | "mealy" | "moore" | "2fa";
 
 export interface State {
   id: string;
@@ -28,7 +28,7 @@ export interface Transition {
   push?: string;
   /** TM: symbol written. */
   write?: string;
-  /** TM: head movement. */
+  /** TM and two-way FA: head movement (a two-way FA only uses L and R). */
   move?: Move;
   /** Mealy: output emitted on this transition. */
   output?: string;
@@ -55,6 +55,9 @@ export interface Machine {
 
 export const EPS = "ε";
 export const BLANK = "□";
+/** Two-way automata: the endmarkers around the input, ⊢ w ⊣. */
+export const LEFT_END = "⊢";
+export const RIGHT_END = "⊣";
 
 export function emptyMachine(type: MachineType): Machine {
   return { type, states: [], transitions: [] };
@@ -87,6 +90,8 @@ export function transitionLabel(t: Transition, type: MachineType): string {
       return tapeOps(t).map((o) => `${o.read || BLANK} → ${o.write || BLANK}, ${o.move}`).join(" | ");
     case "mealy":
       return `${showEps(t.read)} / ${showEps(t.output)}`;
+    case "2fa":
+      return `${t.read} → ${t.move === "L" ? "L" : "R"}`;
     default:
       return showEps(t.read);
   }
@@ -120,6 +125,10 @@ export function inputAlphabet(m: Machine): string[] {
   const set = new Set<string>();
   for (const t of m.transitions) for (const c of t.read) set.add(c); // tape 1 holds the input
   if (m.type === "tm") set.delete(BLANK);
+  if (m.type === "2fa") {
+    set.delete(LEFT_END);
+    set.delete(RIGHT_END);
+  }
   return [...set].sort();
 }
 

@@ -28,7 +28,7 @@ export function newExerciseDoc(ex: Exercise): Doc {
   return { ...d, exercise: ex.id };
 }
 
-const KIND_LABEL: Record<Exercise["kind"], string> = { dfa: "DFA", fa: "FA", regex: "RE", pda: "PDA", tm: "TM", grammar: "CFG" };
+const KIND_LABEL: Record<Exercise["kind"], string> = { dfa: "DFA", fa: "FA", regex: "RE", pda: "PDA", tm: "TM", grammar: "CFG", "2dfa": "2DFA" };
 const stars = (n: number) => "●".repeat(n) + "○".repeat(3 - n);
 
 export function ExercisesDialog({ onPick }: { onPick(ex: Exercise): void }) {

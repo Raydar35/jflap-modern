@@ -15,6 +15,8 @@ interface Base {
   title: string;
   /** Set when this tab is an attempt at a practice exercise (see core/exercises.ts). */
   exercise?: string;
+  /** Set when this tab hosts a guided lesson (see components/Lesson.tsx). */
+  lesson?: string;
 }
 export interface MachineDoc extends Base {
   kind: "machine";
@@ -115,6 +117,7 @@ export const TYPE_NAMES: Record<MachineType, string> = {
   tm: "Turing Machine",
   mealy: "Mealy Machine",
   moore: "Moore Machine",
+  "2fa": "Two-Way Finite Automaton",
 };
 
 export function newMachineDoc(type: MachineType): MachineDoc {

@@ -280,6 +280,100 @@ await step("practice NFA → DFA", async () => {
   await page.waitForSelector(".sp-table tr >> nth=2");
 });
 
+await step("two-way DFA: build by hand with endmarkers", async () => {
+  await page.click(".topbar >> text=New");
+  await page.click(".card >> text=Two-Way Finite Automaton");
+  const box = await page.locator(".canvas").boundingBox();
+  const p1 = { x: box.x + 300, y: box.y + 300 };
+  const p2 = { x: box.x + 550, y: box.y + 300 };
+  await page.mouse.dblclick(p1.x, p1.y);
+  await page.mouse.dblclick(p2.x, p2.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(p1.x, p1.y);
+  await page.mouse.down();
+  await page.mouse.move(p2.x - 40, p2.y, { steps: 5 });
+  await page.mouse.move(p2.x, p2.y, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.waitForSelector(".popover input");
+  await page.keyboard.type("<"); // typed < becomes the left endmarker ⊢
+  await page.keyboard.press("Enter");
+  await page.mouse.click(p2.x, p2.y, { button: "right" });
+  await page.click(".context-menu >> text=Accepting state");
+  const labels = await page.locator(".elabel").allTextContents();
+  if (!labels.some((l) => l.includes("⊢ → R"))) throw new Error(`expected a "⊢ → R" label, got ${labels.join("|")}`);
+  await page.click(".side-tabs >> text=Test");
+  await page.click("text=Run to end");
+  await page.waitForSelector(".verdict.accept");
+});
+
+await step("two-way DFA: head trace and crossing sequence", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=3rd symbol from the end is a");
+  await page.fill(".panel-body input.mono", "abaab");
+  await page.click("text=Run to end");
+  await page.waitForSelector(".verdict.accept");
+  if ((await page.locator(".trace-dot").count()) !== 11) throw new Error("expected 11 steps in the head trace");
+  await page.locator(".trace-hit").nth(3).click();
+  await page.waitForSelector(".trace-note >> text=q0 →");
+  await shot("21-two-way-trace");
+});
+
+await step("two-way DFA: a loop is a definite reject", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=A two-way DFA that loops");
+  await page.fill(".panel-body input.mono", "ab");
+  await page.click("text=Run to end");
+  await page.waitForSelector(".verdict.reject >> text=loops forever");
+  await page.waitForSelector(".explain >> text=came back");
+  await page.click(".segmented >> text=Multiple inputs");
+  await page.fill(".panel-body textarea", "aa yes\nab no");
+  await page.waitForSelector("td >> text=reject (loops)");
+  await page.waitForSelector(".verdict.accept >> text=2/2");
+});
+
+await step("two-way DFA → DFA (Shepherdson)", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=3rd symbol from the end is a");
+  await page.click(".side-tabs >> text=Convert");
+  await page.click("text=2DFA → DFA");
+  await page.waitForSelector(".walkthrough >> text=Shepherdson");
+  for (let i = 0; i < 3; i++) await page.click("text=Next ▶");
+  await shot("22-two-way-walkthrough");
+  await page.click(".wt-head >> text=Done");
+  await page.waitForSelector(".tab.on >> text=→ DFA");
+  // Back on the 2DFA tab: compare it with a regex (exact, via the conversion).
+  await page.locator(".tab", { hasText: "3rd symbol from the end is a" }).filter({ hasNotText: "→ DFA" }).last().click();
+  await page.click(".side-tabs >> text=Convert");
+  await page.fill(".panel-body input.mono", "(a+b)*a(a+b)(a+b)");
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await page.waitForSelector(".callout.ok >> text=Equivalent");
+});
+
+await step("two-way guided lesson", async () => {
+  await page.click(".topbar >> text=Examples");
+  await page.click(".card >> text=Guided lesson: two-way automata");
+  await page.waitForSelector(".lesson-bar >> text=A DFA that can look back");
+  // The lesson opens the Test panel and pre-fills the input.
+  await page.waitForFunction(() => document.querySelector(".panel-body input.mono")?.value === "bba", null, { timeout: 5000 });
+  await page.getByRole("button", { name: "Run to end" }).click(); // the lesson text also says "Run to end"
+  await page.waitForSelector(".verdict.accept");
+  for (let i = 0; i < 4; i++) await page.click(".lesson-bar >> text=Next ▶");
+  await page.waitForSelector(".lesson-bar >> text=Still only regular languages");
+  await page.waitForSelector(".side-tabs .on >> text=Convert");
+  await shot("23-lesson");
+  await page.click(".lesson-bar >> text=Next ▶");
+  await page.click(".lesson-bar >> text=Open the exercise");
+  await page.waitForSelector(".exercise-bar >> text=4th symbol from the end");
+});
+
+await step("two-way DFA exercise", async () => {
+  await page.click(".topbar >> text=Exercises");
+  await page.click(".card >> text=4th symbol from the end, small");
+  await page.click(".exercise-bar >> text=Check my answer");
+  await page.waitForSelector(".exercise-result.bad >> text=Add some states first");
+});
+
 await step("dark mode", async () => {
   await page.click("button[title=Theme]");
   await shot("13-dark");

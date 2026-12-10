@@ -7,13 +7,14 @@
 // undecidable there), so they are tested on every string up to a length bound,
 // shortest first.
 
-import { analyzeFA, compareFA } from "./fa";
+import { analyzeFA, compareFA, type Equivalence } from "./fa";
 import { cyk, parseGrammar, toCNF } from "./grammar";
 import { parseRegex, regexToNFA } from "./regex";
 import { quickRun } from "./sim";
-import type { Machine, MachineType } from "./types";
+import { analyzeTwoWay, twoWayToDfa } from "./twoway";
+import { inputAlphabet, type Machine, type MachineType, type Transition } from "./types";
 
-export type ExerciseKind = "dfa" | "fa" | "regex" | "pda" | "tm" | "grammar";
+export type ExerciseKind = "dfa" | "fa" | "regex" | "pda" | "tm" | "grammar" | "2dfa";
 
 export interface Exercise {
   id: string;
@@ -30,9 +31,31 @@ export interface Exercise {
   /** Non-regular exercises: membership test (checked on all strings up to maxLen). */
   member?: (w: string) => boolean;
   maxLen?: number;
+  /**
+   * Two-way exercises: a one-way automaton for the language. The student's 2DFA is converted
+   * to a DFA (Shepherdson's construction), so these are checked exactly too.
+   */
+  reference?: () => Machine;
+  /** Two-way exercises: the most states allowed, to make two-way motion pay off. */
+  maxStates?: number;
 }
 
 const count = (w: string, c: string) => w.split(c).length - 1;
+const fromRegex = (r: string) => () => regexToNFA(parseRegex(r));
+
+/** DFA for "#a ≡ 0 (mod p) and #b ≡ 0 (mod q)": the product construction, p·q states. */
+function modProduct(p: number, q: number): Machine {
+  const id = (i: number, j: number) => `m${i}_${j}`;
+  const states = [];
+  const transitions: Transition[] = [];
+  for (let i = 0; i < p; i++)
+    for (let j = 0; j < q; j++) {
+      states.push({ id: id(i, j), name: `${i},${j}`, x: 0, y: 0, initial: i + j === 0 || undefined, final: i + j === 0 || undefined });
+      transitions.push({ id: `a${i}_${j}`, from: id(i, j), to: id((i + 1) % p, j), read: "a" });
+      transitions.push({ id: `b${i}_${j}`, from: id(i, j), to: id(i, (j + 1) % q), read: "b" });
+    }
+  return { type: "fa", states, transitions };
+}
 const isPal = (w: string) => w === [...w].reverse().join("");
 
 export const EXERCISES: Exercise[] = [
@@ -237,13 +260,52 @@ export const EXERCISES: Exercise[] = [
   },
 ];
 
+// ------------------------------------------------------------- two-way automata
+EXERCISES.push(
+  {
+    id: "2dfa-4th-last",
+    kind: "2dfa",
+    topic: "Two-way DFA",
+    title: "4th symbol from the end, small",
+    prompt: "Build a two-way DFA with at most 6 states that accepts the strings over {a, b} whose 4th symbol from the end is a. (A one-way DFA needs 16 states.)",
+    alphabet: ["a", "b"],
+    difficulty: 1,
+    hint: "Move right until ⊣, then step back. Use < and > to type the endmarkers ⊢ and ⊣.",
+    reference: fromRegex("(a+b)*a(a+b)(a+b)(a+b)"),
+    maxStates: 6,
+  },
+  {
+    id: "2dfa-two-passes",
+    kind: "2dfa",
+    topic: "Two-way DFA",
+    title: "Two counters, two passes",
+    prompt: "Build a two-way DFA with at most 12 states for the strings whose number of a's is divisible by 4 and whose number of b's is divisible by 5. (The product DFA needs 20 states.)",
+    alphabet: ["a", "b"],
+    difficulty: 2,
+    hint: "Count a's on the way right. At ⊣, if the count is right, walk back to ⊢ and count b's on a second pass.",
+    reference: () => modProduct(4, 5),
+    maxStates: 12,
+  },
+  {
+    id: "2dfa-second-eq",
+    kind: "2dfa",
+    topic: "Two-way DFA",
+    title: "2nd symbol = 2nd-to-last symbol",
+    prompt: "Build a two-way DFA for the strings of length at least 2 whose 2nd symbol equals their 2nd-to-last symbol.",
+    alphabet: ["a", "b"],
+    difficulty: 2,
+    hint: "Remember the 2nd symbol in your state, run to ⊣, then step back twice and compare.",
+    reference: fromRegex("aa+bb+(a+b)(a+b)(a+b)+(a+b)a(a+b)*a(a+b)+(a+b)b(a+b)*b(a+b)"),
+  },
+);
+
 export const exerciseById = (id: string | undefined) => EXERCISES.find((e) => e.id === id);
 
 /** Which document an exercise is solved in. */
 export function exerciseDocType(ex: Exercise): { kind: "machine"; type: MachineType } | { kind: "grammar" | "regex" } {
   if (ex.kind === "grammar") return { kind: "grammar" };
   if (ex.kind === "regex") return { kind: "regex" };
-  return { kind: "machine", type: ex.kind === "dfa" ? "fa" : ex.kind };
+  return { kind: "machine", type: ex.kind === "dfa" ? "fa" : ex.kind === "2dfa" ? "2fa" : ex.kind };
 }
 
 export type CheckResult =
@@ -271,6 +333,7 @@ function* stringsUpTo(alphabet: string[], maxLen: number): Generator<string> {
 
 /** Check a machine, grammar text or regex text against an exercise. */
 export function checkExercise(ex: Exercise, work: Machine | string): CheckResult {
+  if (ex.kind === "2dfa") return checkTwoWay(ex, work);
   // ---------------------------------------------------- exact (regular)
   if (ex.answer) {
     let m: Machine;
@@ -340,4 +403,32 @@ export function checkExercise(ex: Exercise, work: Machine | string): CheckResult
     if (acc !== member(w)) return wrongOn(w, acc, what);
   }
   return { ok: true, message: `Correct on every string up to length ${maxLen}. (This is a thorough test, not a proof: equivalence of ${m.type === "pda" ? "PDAs" : "Turing machines"} can't be decided.)` };
+}
+
+/** Two-way exercises: convert the student's 2DFA to a DFA and compare exactly. */
+function checkTwoWay(ex: Exercise, work: Machine | string): CheckResult {
+  if (typeof work === "string" || work.type !== "2fa") return { ok: false, message: "Build a two-way automaton for this exercise." };
+  const m = work;
+  if (!m.states.length) return { ok: false, message: "Add some states first." };
+  if (!m.states.some((s) => s.initial)) return { ok: false, message: "Your automaton needs an initial state." };
+  if (!analyzeTwoWay(m).deterministic)
+    return { ok: false, message: "This has to be a two-way DFA, but your machine is nondeterministic (two moves for the same state and symbol). The Inspect panel shows where." };
+  const foreign = inputAlphabet(m).find((c) => !ex.alphabet.includes(c));
+  if (foreign) return { ok: false, message: `Your automaton reads "${foreign}", which is not in the alphabet {${ex.alphabet.join(", ")}}. Type < and > for the endmarkers ⊢ and ⊣.` };
+  let r: Equivalence;
+  try {
+    r = compareFA(twoWayToDfa(m).dfa, ex.reference!());
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+  if (!r.equal) return wrongOn(r.witness, r.acceptedBy === "first", "two-way DFA");
+  if (ex.maxStates && m.states.length > ex.maxStates)
+    return {
+      ok: false,
+      message: `Right language, but you used ${m.states.length} states and the limit is ${ex.maxStates}. Let the head move back instead of remembering everything.`,
+    };
+  return {
+    ok: true,
+    message: `Correct! Your two-way DFA was converted to an equivalent one-way DFA (${twoWayToDfa(m).dfa.states.length} states) and compared exactly, for strings of every length.`,
+  };
 }

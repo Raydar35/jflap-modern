@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { nextStateName, tapeCount, tapeOps, transitionLabel, uid, type Machine, type Move, type State, type TapeOp, type Transition } from "../core/types";
+import { LEFT_END, nextStateName, RIGHT_END, tapeCount, tapeOps, transitionLabel, uid, type Machine, type Move, type State, type TapeOp, type Transition } from "../core/types";
 import { edgeBetween, nameFontSize, RING_COLORS, selfLoop, stateRadius, type EdgeShape } from "./geometry";
 
 export type Tool = "select" | "state" | "transition" | "delete";
@@ -31,6 +31,8 @@ interface Props {
   /** Walkthrough: only these items are drawn. */
   visible?: { states: Set<string>; transitions: Set<string> } | null;
   readOnly?: boolean;
+  /** Extra content under the empty-canvas hint (e.g. a link to a lesson). */
+  emptyExtra?: React.ReactNode;
 }
 
 type Sel = { kind: "state" | "transition"; id: string } | null;
@@ -54,7 +56,7 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3;
 
 export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
-  { machine, onEdit, onCheckpoint, tool, highlight, visible, readOnly },
+  { machine, onEdit, onCheckpoint, tool, highlight, visible, readOnly, emptyExtra },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -491,6 +493,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
           Drag from a state's outer ring (or <kbd>Shift</kbd>+drag) to add a transition.
           <br />
           Right-click for more options.
+          {emptyExtra && <div className="canvas-hint-extra">{emptyExtra}</div>}
         </div>
       )}
 
@@ -530,7 +533,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
                     {s.initial ? "✓ " : ""}Initial state <kbd>I</kbd>
                   </button>
                   <button onClick={() => (patchState(s.id, { final: !s.final || undefined }), close())}>
-                    {s.final ? "✓ " : ""}{machine.type === "tm" ? "Accepting (halt) state" : "Final state"} <kbd>F</kbd>
+                    {s.final ? "✓ " : ""}{machine.type === "tm" ? "Accepting (halt) state" : machine.type === "2fa" ? "Accepting state" : "Final state"} <kbd>F</kbd>
                   </button>
                   <button onClick={() => (setEditor({ kind: "state", id: s.id, x: s.x, y: s.y }), close())}>
                     Rename{machine.type === "moore" ? " / output" : ""} <kbd>Enter</kbd>
@@ -601,6 +604,11 @@ function TransitionEditor({
       // "a, b" creates one transition per symbol; empty = ε.
       const parts = read.includes(",") ? read.split(",").map(clean) : [clean(read)];
       onSave([...new Set(parts)].map((r) => ({ read: r })));
+    } else if (type === "2fa") {
+      // One symbol per transition; "a, b" adds both. Type < and > for the endmarkers.
+      const ends = (x: string) => x.replace(/</g, LEFT_END).replace(/>/g, RIGHT_END);
+      const parts = [...new Set(read.split(",").map((x) => ends(clean(x))).filter(Boolean))];
+      if (parts.length) onSave(parts.map((r) => ({ read: r, move: move === "L" ? "L" : "R" })));
     } else if (type === "pda") onSave([{ read: clean(read), pop: clean(pop), push: clean(push) }]);
     else if (type === "tm" && tapes > 1) {
       const c = ops.map((o) => ({ read: clean(o.read).replace("□", ""), write: clean(o.write).replace("□", ""), move: o.move }));
@@ -624,6 +632,18 @@ function TransitionEditor({
     <div className="popover" style={{ left: at.x, top: at.y }} onPointerDown={(e) => e.stopPropagation()}>
       <div className="popover-fields">
         {type === "fa" && field("Read", read, setRead, "ε", true, 110)}
+        {type === "2fa" && (
+          <>
+            {field("Read", read, setRead, "a", true, 90)}
+            <label>
+              <span>Move</span>
+              <select value={move === "L" ? "L" : "R"} onChange={(e) => setMove(e.target.value as Move)} onKeyDown={key}>
+                <option value="R">R</option>
+                <option value="L">L</option>
+              </select>
+            </label>
+          </>
+        )}
         {type === "pda" && (
           <>
             {field("Read", read, setRead, "ε", true, 48)}
@@ -681,6 +701,7 @@ function TransitionEditor({
         {type === "fa" && "Leave empty for ε · use commas for several symbols"}
         {type === "pda" && "Empty = ε · push \"AB\" leaves A on top"}
         {type === "tm" && "Empty = blank (□)"}
+        {type === "2fa" && "Type < for ⊢ and > for ⊣ · commas for several symbols"}
         {(type === "mealy" || type === "moore") && "One input symbol per transition"}
       </div>
       <div className="popover-actions">

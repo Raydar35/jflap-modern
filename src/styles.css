@@ -1766,3 +1766,211 @@ button.link {
     overflow: visible;
   }
 }
+
+/* ---------------------------------------------------------------- two-way automata: head trace */
+.head-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.trace-scroll {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 4px;
+}
+.trace-scroll svg {
+  display: block;
+}
+.trace-cell {
+  fill: var(--surface-2);
+  stroke: var(--border);
+}
+.trace-cell.end {
+  fill: var(--surface);
+}
+.trace-cell.head {
+  stroke: var(--accent-2);
+  stroke-width: 2;
+}
+.trace-sym {
+  font-family: var(--mono);
+  font-size: 13px;
+  fill: var(--text);
+}
+.trace-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.trace-dot {
+  fill: var(--accent);
+}
+.trace-dot.now {
+  fill: var(--accent-2);
+}
+.trace-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  fill: var(--muted);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+}
+.trace-label.now {
+  fill: var(--accent-2);
+  font-weight: 700;
+}
+.trace-boundary {
+  stroke: var(--accent);
+  stroke-dasharray: 4 4;
+}
+.trace-cross {
+  fill: none;
+  stroke: var(--accent-2);
+  stroke-width: 2;
+}
+.trace-loop {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+.trace-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.trace-hit:hover {
+  fill: var(--accent-soft);
+  opacity: 0.6;
+}
+.trace-note {
+  margin: 0;
+}
+.table-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+.table-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  background: var(--surface);
+}
+.table-card.final {
+  border-color: var(--ok);
+}
+.table-card header {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+.table-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.table-card td {
+  padding: 2px 4px;
+  border-top: 1px solid var(--border);
+}
+.table-card td:last-child {
+  font-family: var(--mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- guided lesson */
+.lesson-body {
+  margin: 0;
+  max-width: 980px;
+  line-height: 1.55;
+}
+.lesson-task {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  border-radius: 0 6px 6px 0;
+  max-width: 980px;
+}
+.lesson-exercise {
+  margin-left: auto;
+}
+.lesson-dots {
+  display: flex;
+  gap: 6px;
+}
+.lesson-dots button {
+  width: 10px;
+  height: 10px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+.lesson-dots button.done {
+  background: var(--accent-soft);
+}
+.lesson-dots button.on {
+  background: var(--accent);
+}
+.canvas-hint-extra {
+  pointer-events: auto;
+  margin-top: 22px;
+}
+.learn-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 22px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+  line-height: 1.5;
+  max-width: 440px;
+}
+.learn-card .button-row {
+  margin-top: 8px;
+}
+.learn-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.learn-strip button {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+.link-button {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  min-height: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+  cursor: pointer;
+}

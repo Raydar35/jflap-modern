@@ -4,7 +4,8 @@ import { circleLayout, layeredLayout } from "../core/layout";
 import { pdaToGrammar, type PdaToCfgResult } from "../core/pdaToCfg";
 import type { PdaAcceptance } from "../core/sim";
 import { parseRegex, regexToNFA } from "../core/regex";
-import { inputAlphabet, tapeCount, tapeOps, type Machine } from "../core/types";
+import { analyzeTwoWay, twoWayToDfa, type TableState, type TwoWayIssue } from "../core/twoway";
+import { inputAlphabet, LEFT_END, tapeCount, tapeOps, transitionLabel, type Machine } from "../core/types";
 import { machineDoc, subsetDoc, textDoc, type Doc, type MachineDoc, type Walkthrough } from "../store";
 import { practiceSetup, startProgress } from "../core/subsetPractice";
 import type { Highlight } from "./Canvas";
@@ -28,7 +29,34 @@ export function InspectPanel({ doc, setHighlight }: Props) {
     return t ? `${names.get(t.from)} → ${names.get(t.to)} on "${t.read || "ε"}"` : id;
   };
   const a = useMemo(() => (m.type === "fa" ? analyzeFA(m) : null), [m]);
+  const tw = useMemo(() => (m.type === "2fa" ? analyzeTwoWay(m) : null), [m]);
   useEffect(() => () => setHighlight(undefined), [setHighlight]);
+
+  const tmove = (id: string) => {
+    const t = m.transitions.find((x) => x.id === id);
+    return t ? `${names.get(t.from)} → ${names.get(t.to)} (${transitionLabel(t, "2fa")})` : id;
+  };
+  const describeTw = (i: TwoWayIssue): { text: string; ids: string[] } => {
+    switch (i.kind) {
+      case "no-initial":
+        return { text: "No initial state.", ids: [] };
+      case "no-final":
+        return { text: "No accepting state: the language is empty.", ids: [] };
+      case "multi":
+        return { text: `Reads several symbols at once: ${tmove(i.transition)}. A two-way FA reads one cell at a time.`, ids: [i.transition] };
+      case "conflict":
+        return { text: `${names.get(i.state)} has ${i.transitions.length} moves on '${i.symbol}'`, ids: [i.state, ...i.transitions] };
+      case "off-tape":
+        return { text: `${tmove(i.transition)} would move ${i.side === "left" ? "left from ⊢" : "right from ⊣"}, off the tape. The run rejects if it gets there.`, ids: [i.transition] };
+      case "after-final":
+        return { text: `${tmove(i.transition)} is never used: entering an accepting state ends the run.`, ids: [i.transition] };
+      case "missing":
+        return { text: `${names.get(i.state)} has no move on '${i.symbol}' (the run rejects there)`, ids: [i.state] };
+      case "unreachable":
+        return { text: `${names.get(i.state)} can never be reached`, ids: [i.state] };
+    }
+  };
+  const twGroup = (kinds: TwoWayIssue["kind"][]) => (tw ? tw.issues.filter((i) => kinds.includes(i.kind)).map(describeTw) : []);
 
   const describe = (i: Issue): { text: string; ids: string[] } => {
     switch (i.kind) {
@@ -80,7 +108,7 @@ export function InspectPanel({ doc, setHighlight }: Props) {
     return issues;
   }, [m]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = a ? a.issues.map(describe) : generic;
+  const list = a ? a.issues.map(describe) : tw ? tw.issues.map(describeTw) : generic;
   const groupsOf = (kinds: Issue["kind"][]) => (a ? a.issues.filter((i) => kinds.includes(i.kind)).map(describe) : []);
 
   return (
@@ -114,7 +142,26 @@ export function InspectPanel({ doc, setHighlight }: Props) {
             : "Hover an item below to see where the nondeterminism comes from."}
         </p>
       )}
-      {a ? (
+      {tw && (
+        <>
+          <div className="badges">
+            <span className={`badge-pill ${tw.deterministic ? "ok" : "info"}`}>{tw.deterministic ? "Deterministic (2DFA)" : "Nondeterministic (2NFA)"}</span>
+          </div>
+          <p className="muted small">
+            {tw.deterministic
+              ? "Exactly one move or none for each state and symbol. A configuration is just (state, head position), so every run halts or visibly loops."
+              : "Some state has two moves on the same symbol. It still simulates, but the conversion to a DFA needs a 2DFA."}
+          </p>
+        </>
+      )}
+      {tw ? (
+        <>
+          <IssueGroup title="Not allowed" items={twGroup(["off-tape", "multi"])} setHighlight={setHighlight} />
+          <IssueGroup title="Why it's nondeterministic" items={twGroup(["conflict"])} setHighlight={setHighlight} />
+          <IssueGroup title="Missing moves" items={twGroup(["missing"])} setHighlight={setHighlight} />
+          <IssueGroup title="Other" items={twGroup(["no-initial", "no-final", "unreachable", "after-final"])} setHighlight={setHighlight} />
+        </>
+      ) : a ? (
         <>
           <IssueGroup title="Why it's nondeterministic" items={groupsOf(["epsilon", "multi", "conflict"])} setHighlight={setHighlight} />
           <IssueGroup title="Missing transitions" items={groupsOf(["missing"])} setHighlight={setHighlight} />
@@ -159,9 +206,11 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
   const [combineWith, setCombineWith] = useState<string>("");
   const [pdaAcc, setPdaAcc] = useState<PdaAcceptance>("final");
   const [cfg, setCfg] = useState<PdaToCfgResult | null>(null);
+  const [tables, setTables] = useState<TableState[] | null>(null);
   useEffect(() => () => setHighlight(undefined), [setHighlight]);
   useEffect(() => {
     setCfg(null);
+    setTables(null);
     setRounds(null);
     setElim(null);
     setCmpResult(null);
@@ -169,6 +218,8 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
 
   const otherFAs = docs.filter((d): d is MachineDoc => d.kind === "machine" && d.id !== doc.id && d.machine.type === "fa");
   const a = m.type === "fa" ? analyzeFA(m) : null;
+  const tw = m.type === "2fa" ? analyzeTwoWay(m) : null;
+  const hasStart = m.states.some((st) => st.initial);
 
   const guard = (f: () => void) => () => {
     setError(null);
@@ -193,6 +244,40 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
       });
     });
     openDoc(machineDoc(dfa, `${doc.title} → DFA`, wt));
+  });
+
+  const twoWayDfa = guard(() => {
+    const r = twoWayToDfa(m);
+    const rowsText = (t: TableState) => t.rows.map((x) => `${x.from} → ${x.exit}`).join("; ");
+    const quote = (u: string) => (u ? `"${u}"` : "ε");
+    const wt: Walkthrough = { title: "Shepherdson's construction: one DFA state per behaviour table", steps: [] };
+    wt.steps.push({
+      text: `T0 is the table for the empty prefix (just ${LEFT_END}): ${rowsText(r.tables[0])}.${r.tables[0].final ? " It is accepting: the machine accepts ε." : ""}`,
+      states: ["t0"],
+      transitions: [],
+    });
+    r.steps.forEach((s, i) => {
+      const from = r.tables[+s.from.slice(1)];
+      const to = r.tables[+s.to.slice(1)];
+      wt.steps.push({
+        text: s.isNew
+          ? `Prefix ${quote(from.prefix + s.symbol)} gives a new table ${s.to}: ${rowsText(to)}.${to.final ? ` Accepting: the machine accepts ${quote(to.prefix)}.` : ""}`
+          : `Prefix ${quote(from.prefix + s.symbol)} has the same table as ${quote(to.prefix)}, so ${s.from} on '${s.symbol}' goes back to ${s.to}. Same table, same future.`,
+        states: s.isNew ? [`t${+s.to.slice(1)}`] : [],
+        transitions: [`tt${i}`],
+      });
+    });
+    setTables(r.tables);
+    openDoc(machineDoc(r.dfa, `${doc.title} → DFA`, wt));
+  });
+
+  const compareTwoWay = guard(() => {
+    const res = compareFA(twoWayToDfa(m).dfa, regexToNFA(parseRegex(cmpText)));
+    if (res.equal) setCmpResult(`✓ Equivalent: this two-way DFA and the regex ${cmpText} accept exactly the same strings.`);
+    else {
+      const w = res.witness === "" ? "ε (the empty string)" : `"${res.witness}"`;
+      setCmpResult(`✗ Not equivalent. Shortest counterexample: ${w} is accepted by ${res.acceptedBy === "first" ? "this machine but not by the regex" : "the regex but not by this machine"}.`);
+    }
   });
 
   const minimize = guard(() => {
@@ -365,6 +450,62 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
           </Section>
         </>
       )}
+      {m.type === "2fa" && (
+        <>
+          <Section title="Two-way → one-way">
+            <p className="muted small">
+              Moving left adds no power. For the prefix u read so far, a <strong>behaviour table</strong> records where the head comes out on the right: once when it starts at{" "}
+              {LEFT_END}, and once for every state it could walk back in with. Equal tables mean the same future, and there are finitely many, so the tables are the states of
+              a DFA.
+            </p>
+            <Action
+              label="2DFA → DFA"
+              note="Shepherdson's construction, with a step-by-step walkthrough. The result is a normal FA: minimize it to see how many states two-way motion saved."
+              onClick={twoWayDfa}
+              disabled={!hasStart || !tw?.deterministic}
+              disabledNote={hasStart ? "Needs a deterministic two-way FA. The Inspect panel shows the conflicts." : "Add states first (the first one you add is the initial state)."}
+            />
+            {tables && (
+              <>
+                <p className="small">
+                  {m.states.length} states in this two-way DFA became <strong>{tables.length}</strong> behaviour tables.
+                </p>
+                <div className="table-list">
+                  {tables.map((t) => (
+                    <div key={t.name} className={`table-card${t.final ? " final" : ""}`}>
+                      <header>
+                        <strong>{t.name}</strong>
+                        <span className="muted small">shortest prefix {t.prefix ? <code>{t.prefix}</code> : "ε"}</span>
+                        {t.final && <span className="badge-pill ok">accepting</span>}
+                      </header>
+                      <table>
+                        <tbody>
+                          {t.rows.map((r) => (
+                            <tr key={r.from}>
+                              <td>{r.from}</td>
+                              <td>{r.exit}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Section>
+          <Section title="Check equivalence">
+            <p className="muted small">Compare with a regular expression. The machine is converted to a DFA first, so the answer is exact, with the shortest counterexample.</p>
+            <div className="input-row">
+              <input className="mono" value={cmpText} onChange={(e) => setCmpText(e.target.value)} placeholder="e.g. (a+b)*a(a+b)(a+b)" onKeyDown={(e) => e.key === "Enter" && compareTwoWay()} />
+            </div>
+            <button className="primary" onClick={compareTwoWay} disabled={!hasStart || !tw?.deterministic || !cmpText.trim()}>
+              Compare
+            </button>
+            {cmpResult && <p className={`callout ${cmpResult.startsWith("✓") ? "ok" : "warn"}`}>{cmpResult}</p>}
+          </Section>
+        </>
+      )}
       {m.type === "pda" && (
         <Section title="PDA → context-free grammar">
           <p className="muted small">
@@ -413,7 +554,7 @@ export function ConvertPanel({ doc, docs, openDoc, edit, setHighlight }: Props) 
           )}
         </Section>
       )}
-      {m.type !== "fa" && (
+      {m.type !== "fa" && m.type !== "2fa" && (
         <p className="muted small">
           {m.type === "pda" ? "Grammars convert back to PDAs from the grammar editor." : "More conversions are available for finite automata, PDAs and grammars."}
         </p>

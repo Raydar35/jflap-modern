@@ -13,6 +13,7 @@ function build(type: MachineType, states: S[], ts: T[], notes?: string, outputs?
       if (type === "pda") Object.assign(t, { pop: a ?? "", push: b ?? "" });
       if (type === "tm") Object.assign(t, { write: a ?? "", move: (b ?? "R") as Move });
       if (type === "mealy") Object.assign(t, { output: a ?? "" });
+      if (type === "2fa") Object.assign(t, { move: (a ?? "R") as Move });
       return t;
     }),
   };
@@ -35,6 +36,8 @@ export interface Example {
   regex?: string;
   /** A pumping-lemma language id (see core/pumping.ts). */
   pumping?: string;
+  /** Opens a guided lesson (see components/Lesson.tsx) instead of a plain tab. */
+  lesson?: string;
 }
 
 export const EXAMPLES: Example[] = [
@@ -239,6 +242,116 @@ export const EXAMPLES: Example[] = [
     ),
   },
   {
+    title: "Guided lesson: two-way automata",
+    topic: "Two-way DFA",
+    blurb: "Never seen them? Start here: six short steps in the real editor, about ten minutes.",
+    lesson: "two-way",
+  },
+  {
+    title: "Last symbol is a",
+    topic: "Two-way DFA",
+    blurb: "The smallest useful two-way DFA: run to ⊣, step back once, look.",
+    machine: build(
+      "2fa",
+      [
+        ["q0", 160, 260, "i"],
+        ["q1", 400, 260],
+        ["acc", 640, 260, "f"],
+      ],
+      [
+        ["q0", "q0", "⊢", "R"],
+        ["q0", "q0", "a", "R"],
+        ["q0", "q0", "b", "R"],
+        ["q0", "q1", "⊣", "L"],
+        ["q1", "acc", "a", "R"],
+      ],
+      "Right to ⊣, one step back, then check for an a.",
+    ),
+  },
+  {
+    title: "3rd symbol from the end is a",
+    topic: "Two-way DFA",
+    blurb: "Run to ⊣, step back three cells and look. 5 states; the smallest one-way DFA needs 8. Convert it and see.",
+    machine: build(
+      "2fa",
+      [
+        ["q0", 140, 260, "i"],
+        ["p1", 340, 260],
+        ["p2", 540, 260],
+        ["p3", 740, 260],
+        ["acc", 740, 440, "f"],
+      ],
+      [
+        ["q0", "q0", "⊢", "R"],
+        ["q0", "q0", "a", "R"],
+        ["q0", "q0", "b", "R"],
+        ["q0", "p1", "⊣", "L"],
+        ["p1", "p2", "a", "L"],
+        ["p1", "p2", "b", "L"],
+        ["p2", "p3", "a", "L"],
+        ["p2", "p3", "b", "L"],
+        ["p3", "acc", "a", "R"],
+      ],
+      "Read the trace under the tape: one pass right, then three steps back.",
+    ),
+  },
+  {
+    title: "Two passes: even a's and odd b's",
+    topic: "Two-way DFA",
+    blurb: "Check one condition, rewind to ⊢, check the other. An intersection without the product construction.",
+    machine: build(
+      "2fa",
+      [
+        ["even a", 130, 200, "i"],
+        ["odd a", 130, 420],
+        ["rewind", 380, 200],
+        ["even b", 630, 200],
+        ["odd b", 630, 420],
+        ["acc", 860, 420, "f"],
+      ],
+      [
+        ["even a", "even a", "⊢", "R"],
+        ["even a", "odd a", "a", "R"],
+        ["odd a", "even a", "a", "R"],
+        ["even a", "even a", "b", "R"],
+        ["odd a", "odd a", "b", "R"],
+        ["even a", "rewind", "⊣", "L"],
+        ["rewind", "rewind", "a", "L"],
+        ["rewind", "rewind", "b", "L"],
+        ["rewind", "even b", "⊢", "R"],
+        ["even b", "even b", "a", "R"],
+        ["even b", "odd b", "b", "R"],
+        ["odd b", "even b", "b", "R"],
+        ["odd b", "odd b", "a", "R"],
+        ["odd b", "acc", "⊣", "L"],
+      ],
+      "Pass 1 counts a's, pass 2 counts b's. Try aab and aabb.",
+    ),
+  },
+  {
+    title: "A two-way DFA that loops",
+    topic: "Two-way DFA",
+    blurb: "Accepts a*, but bounces forever on any b. The simulator still gives a definite answer.",
+    machine: build(
+      "2fa",
+      [
+        ["q0", 220, 260, "i"],
+        ["q1", 520, 260],
+        ["acc", 220, 440, "f"],
+      ],
+      [
+        ["q0", "q0", "⊢", "R"],
+        ["q0", "q0", "a", "R"],
+        ["q0", "q1", "b", "L"],
+        ["q1", "q0", "a", "R"],
+        ["q1", "q1", "b", "L"],
+        ["q1", "q0", "⊢", "R"],
+        ["q0", "acc", "⊣", "L"],
+      ],
+      "Only (state, head position) matters, so a repeat means a loop. Try ab.",
+    ),
+  },
+  {
     title: "Rising-edge detector",
     topic: "Mealy machine",
     blurb: "Outputs 1 exactly when the input goes from 0 to 1.",
@@ -316,3 +429,10 @@ export const EXAMPLES: Example[] = [
     pumping: "cf-anbncn",
   },
 ];
+
+/** The machine of a built-in example, by title (a fresh copy). */
+export function exampleMachine(title: string): Machine {
+  const ex = EXAMPLES.find((e) => e.title === title);
+  if (!ex?.machine) throw new Error(`No example machine called "${title}"`);
+  return structuredClone(ex.machine);
+}

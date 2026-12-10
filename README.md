@@ -8,7 +8,7 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 
 ## What it does
 
-**Machines:** finite automata (DFA / NFA / ε-NFA), pushdown automata, Turing machines with 1 to 5 tapes, Mealy and Moore machines.
+**Machines:** finite automata (DFA / NFA / ε-NFA), two-way finite automata (2DFA / 2NFA), pushdown automata, Turing machines with 1 to 5 tapes, Mealy and Moore machines.
 
 **Editing**
 - Double-click to add a state. Drag from a state's outer ring (or Shift-drag) to add a transition. Drop on empty space to create and connect a new state in one move.
@@ -22,8 +22,16 @@ A modern, browser-based take on [JFLAP](https://www.jflap.org/) for learning aut
 - PDA acceptance by final state, empty stack, or either.
 - **Multi-tape Turing machines:** choose 1 to 5 tapes from the canvas header. Each transition has one read / write / move row per tape. Every tape is shown while stepping, and the input starts on tape 1.
 
-**Exercises with automatic checking** (Exercises in the top bar). 17 exercises cover DFAs, NFAs, regular expressions, PDAs, Turing machines and grammars. Build your answer and press *Check my answer*. If it's wrong, you get the **shortest string** where your answer and the language disagree.
-- Regular-language exercises are checked *exactly*, by an equivalence check against a reference answer.
+**Two-way finite automata** (New → Two-Way Finite Automaton). The head reads ⊢ w ⊣ and can move left or right, but it never writes. Type `<` and `>` for the endmarkers. New to them? Press **Want to learn?** on any empty two-way FA (or New → Learn: two-way automata) for a six-step guided lesson that runs in the real editor: each step loads a machine, fills in an input and opens the panel to look at.
+- The Test panel draws a **head trace**: one row per step, so you can watch the head go back and forth. Click between two cells to see the **crossing sequence** at that boundary.
+- If a run repeats a configuration it is reported as a **loop**, with the two steps where it happened. A configuration is just (state, head position), so this always shows up within |Q|·(n+2) steps and the answer is never "gave up".
+- **2DFA → DFA** with Shepherdson's construction, shown step by step. Each DFA state is a *behaviour table*: where the head comes back out of the prefix read so far. The "3rd symbol from the end" example has 5 states and turns into the 8-state minimal DFA. That gap is the interesting part: two-way machines can be exponentially smaller.
+- Inspect flags moves off the tape (L on ⊢, R on ⊣), nondeterminism and missing moves. You can also check equivalence against a regular expression and get the shortest counterexample.
+
+![Two-way DFA with its head trace](docs/two-way.png)
+
+**Exercises with automatic checking** (Exercises in the top bar). 20 exercises cover DFAs, NFAs, two-way DFAs, regular expressions, PDAs, Turing machines and grammars. Build your answer and press *Check my answer*. If it's wrong, you get the **shortest string** where your answer and the language disagree.
+- Regular-language exercises are checked *exactly*, by an equivalence check against a reference answer. Two-way DFA answers are converted to a DFA first, so they are exact too. Two of them have a state limit that no one-way DFA can meet.
 - PDA, TM and grammar exercises are tested on every string up to a length bound, since equivalence is undecidable there.
 
 Solved exercises are remembered in the browser.
@@ -64,7 +72,7 @@ After each round it checks *every* legal split of the string, so it can tell you
 **Regular expressions:** Thompson's construction to an ε-NFA, or straight to a (minimal) DFA. You can test strings and compare two expressions, with a counterexample when they differ.
 
 **Files**
-- Opens and saves **JFLAP `.jff` files** (FA, PDA, TM including multi-tape, Mealy, Moore, grammar, regex), so work moves between the two tools. You can also drag a file onto the page.
+- Opens and saves **JFLAP `.jff` files** (FA, PDA, TM including multi-tape, Mealy, Moore, grammar, regex), so work moves between the two tools. You can also drag a file onto the page. JFLAP has no two-way automata, so those are kept with autosave and share links instead.
 - Export to PNG or SVG, or copy a **share link** that has the whole machine encoded in the URL.
 - Everything autosaves in the browser.
 
@@ -84,6 +92,7 @@ The reasoning behind these choices, including what was left out on purpose, is i
 | Convert → Convert PDA to Grammar | PDA → Convert → PDA → context-free grammar |
 | Regular / Context-Free Pumping Lemma | New → Pumping Lemma |
 | `λ` | `ε` (`λ` and `!` are also accepted when typing) |
+| (not in JFLAP) | New → Two-Way Finite Automaton |
 
 ## Running it
 
@@ -104,6 +113,7 @@ Every push and pull request runs the unit tests and the browser smoke test (head
 src/core/        pure TypeScript, no UI. Everything here is unit-tested.
   types.ts       the machine model (shared by all machine types)
   sim.ts         one nondeterministic simulator for FA / PDA / TM / Mealy / Moore
+  twoway.ts      two-way FA analysis, behaviour tables, 2DFA → DFA (Shepherdson)
   fa.ts          analysis, subset construction, minimization, ε-removal,
                  equivalence, products, state elimination, FA → grammar
   regex.ts       parser, printer, simplifier, Thompson's construction

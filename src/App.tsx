@@ -9,7 +9,9 @@ import { partialDfa, practiceSetup } from "./core/subsetPractice";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ExerciseBar, ExercisesDialog, newExerciseDoc } from "./components/Exercises";
 import { TestPanel } from "./components/TestPanel";
-import { grammarToJff, machineToJff, parseJff } from "./core/jff";
+import { LessonBar, lessonSeen, markLessonSeen, newLessonDoc } from "./components/Lesson";
+import { exerciseById } from "./core/exercises";
+import { grammarToJff, JFF_UNSUPPORTED, machineToJff, parseJff } from "./core/jff";
 import { parseGrammar } from "./core/grammar";
 import { setTapeCount, tapeCount, type Machine, type MachineType } from "./core/types";
 import { EXAMPLES, type Example } from "./examples";
@@ -19,7 +21,7 @@ import { decodeShare, encodeShare, machineDoc, newMachineDoc, textDoc, TYPE_NAME
 type Panel = "test" | "inspect" | "convert";
 type Modal = "new" | "examples" | "exercises" | "help" | null;
 
-const SHORT: Record<MachineType, string> = { fa: "FA", pda: "PDA", tm: "TM", mealy: "Mealy", moore: "Moore" };
+const SHORT: Record<MachineType, string> = { fa: "FA", pda: "PDA", tm: "TM", mealy: "Mealy", moore: "Moore", "2fa": "2FA" };
 
 function initialState() {
   const ex = EXAMPLES[1];
@@ -33,6 +35,12 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>("test");
   const [tool, setTool] = useState<Tool>("select");
   const [highlight, setHighlight] = useState<Highlight | undefined>();
+  const [suggest, setSuggest] = useState<{ input: string; n: number } | undefined>();
+  const [twoWaySeen, setTwoWaySeen] = useState(() => lessonSeen("two-way"));
+  const seeTwoWay = () => {
+    markLessonSeen("two-way");
+    setTwoWaySeen(true);
+  };
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark" | "system">(() => (localStorage.getItem("as-theme") as "light" | "dark") ?? "system");
   const canvasRef = useRef<CanvasHandle>(null);
@@ -117,7 +125,10 @@ export default function App() {
   const saveJff = () => {
     if (!doc) return;
     const name = doc.title.replace(/[^\w\- ()]+/g, "_") || "untitled";
-    if (doc.kind === "machine") download(`${name}.jff`, machineToJff(doc.machine), "application/xml");
+    if (doc.kind === "machine") {
+      if (doc.machine.type === "2fa") notify(JFF_UNSUPPORTED);
+      else download(`${name}.jff`, machineToJff(doc.machine), "application/xml");
+    }
     else if (doc.kind === "grammar") {
       try {
         download(`${name}.jff`, grammarToJff(parseGrammar(doc.text)), "application/xml");
@@ -142,7 +153,8 @@ export default function App() {
   };
 
   const openExample = (ex: Example) => {
-    if (ex.machine) openDoc(machineDoc(structuredClone(ex.machine), ex.title));
+    if (ex.lesson) openDoc(newLessonDoc(ex.lesson));
+    else if (ex.machine) openDoc(machineDoc(structuredClone(ex.machine), ex.title));
     else if (ex.grammar) openDoc(textDoc("grammar", ex.grammar, ex.title));
     else if (ex.regex) openDoc(textDoc("regex", ex.regex, ex.title));
     else if (ex.pumping) openDoc(textDoc("pumping", ex.pumping, ex.title));
@@ -150,6 +162,8 @@ export default function App() {
   };
 
   const mdoc = doc?.kind === "machine" ? (doc as MachineDoc) : null;
+  // Two-way FAs are rarely covered in class: offer the lesson wherever one is being built.
+  const learnTwoWay = mdoc?.machine.type === "2fa" && !mdoc.lesson && !mdoc.exercise ? () => openDoc(newLessonDoc("two-way")) : undefined;
 
   return (
     <div className="app">
@@ -242,6 +256,23 @@ export default function App() {
         }}
       >
         {doc?.exercise && <ExerciseBar key={`exercise-${doc.id}`} doc={doc} />}
+        {mdoc?.lesson && (
+          <LessonBar
+            key={`lesson-${mdoc.id}`}
+            doc={mdoc}
+            setMachine={(m) => {
+              dispatch({ type: "edit", id: mdoc.id, machine: m });
+              setTimeout(() => canvasRef.current?.fit(), 50); // a different machine: frame it
+            }}
+            setPanel={setPanel}
+            suggestInput={(input) => setSuggest((s) => ({ input, n: (s?.n ?? 0) + 1 }))}
+            onFinish={seeTwoWay}
+            openExercise={(id) => {
+              const ex = exerciseById(id);
+              if (ex) openDoc(newExerciseDoc(ex));
+            }}
+          />
+        )}
         <ErrorBoundary
           key={`view-${doc?.id ?? "none"}`}
           onUndo={mdoc ? () => dispatch({ type: "undo", id: mdoc.id }) : undefined}
@@ -304,6 +335,28 @@ export default function App() {
                     highlight={highlight}
                     onEdit={(m, commit) => dispatch({ type: "edit", id: mdoc.id, machine: m, commit })}
                     onCheckpoint={(m) => dispatch({ type: "checkpoint", id: mdoc.id, machine: m })}
+                    emptyExtra={
+                      learnTwoWay &&
+                      (twoWaySeen ? (
+                        <button className="link-button" onClick={learnTwoWay}>
+                          Revisit the two-way lesson
+                        </button>
+                      ) : (
+                        <div className="learn-card">
+                          <strong>Never used a two-way automaton?</strong>
+                          <span>A six-step lesson walks you through it inside this editor, about ten minutes.</span>
+                          <div className="button-row center">
+                            <button className="primary" onClick={learnTwoWay}>
+                              Want to learn? Start the lesson
+                            </button>
+                            <button onClick={() => openExample(EXAMPLES.find((e) => e.title === "Last symbol is a")!)}>Open a simple example</button>
+                            <button className="ghost" onClick={seeTwoWay} title="Hide this for good; the lesson stays under New and Examples">
+                              No thanks
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    }
                   />
                 )}
               </div>
@@ -316,7 +369,9 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              {panel === "test" && <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} />}
+              {panel === "test" && (
+                <TestPanel key={mdoc.id} machine={mdoc.machine} setHighlight={setHighlight} suggest={mdoc.lesson ? suggest : undefined} onLearn={twoWaySeen ? undefined : learnTwoWay} />
+              )}
               {panel === "inspect" && (
                 <InspectPanel key={mdoc.id} doc={mdoc} docs={state.docs} openDoc={openDoc} edit={(m) => dispatch({ type: "edit", id: mdoc.id, machine: m })} setHighlight={setHighlight} />
               )}
@@ -449,7 +504,7 @@ function Welcome({ onNew, onExamples, onExercises, onOpen }: { onNew(): void; on
   return (
     <div className="welcome">
       <h1>Automata Studio</h1>
-      <p>Build, simulate and convert finite automata, pushdown automata, Turing machines, grammars and regular expressions — right in your browser.</p>
+      <p>Build, simulate and convert finite automata (one-way and two-way), pushdown automata, Turing machines, grammars and regular expressions — right in your browser.</p>
       <div className="button-row center">
         <button className="primary big" onClick={onNew}>
           New…
@@ -482,6 +537,8 @@ function NewDialog({ onPick }: { onPick(d: Doc): void }) {
         return { ...d, title: "Untitled 2-tape Turing Machine", machine: setTapeCount(d.machine, 2) };
       },
     },
+    { label: "Two-Way Finite Automaton", desc: "The head moves left and right over ⊢ w ⊣", make: () => newMachineDoc("2fa") },
+    { label: "Learn: two-way automata", desc: "New to them? A six-step guided lesson in the real editor", make: () => newLessonDoc("two-way") },
     { label: "Mealy Machine", desc: "Output on transitions", make: () => newMachineDoc("mealy") },
     { label: "Moore Machine", desc: "Output on states", make: () => newMachineDoc("moore") },
     { label: "Grammar", desc: "CFG: derivations, CYK, LL(1), SLR(1), CNF", make: () => textDoc("grammar", "S -> aSb | ε", "Untitled grammar") },
@@ -537,6 +594,9 @@ function HelpDialog() {
         </li>
         <li>Drag the background to pan, scroll to zoom. Hold <kbd>Alt</kbd> while dragging a state to snap to the grid.</li>
         <li>Leave a field empty for ε (finite and pushdown automata) or the blank □ (Turing machines). In an FA, type <code>a, b</code> to add both transitions at once.</li>
+        <li>
+          In a two-way FA, type <code>&lt;</code> for the left endmarker ⊢ and <code>&gt;</code> for the right endmarker ⊣, and pick L or R for the head.
+        </li>
       </ul>
       <h3>Shortcuts</h3>
       <table className="results">
@@ -607,6 +667,10 @@ function HelpDialog() {
         </li>
         <li>
           <em>Regular / Context-Free Pumping Lemma</em> is <strong>New → Pumping Lemma</strong>. You can play either side, and afterwards it tells you whether your choice could have been beaten.
+        </li>
+        <li>
+          <strong>Two-way finite automata</strong> are not in JFLAP: <strong>New → Two-Way Finite Automaton</strong>. The Test panel draws the head's path step by step and
+          shows crossing sequences, and <strong>Convert → 2DFA → DFA</strong> runs Shepherdson's construction.
         </li>
         <li>
           <strong>Open</strong> reads .jff files and <strong>Save .jff</strong> writes them, so files move between both tools.
